@@ -1,35 +1,1173 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NIGHTWIRE · Android Lab Controller</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NIGHTWIRE OMEGA · Android Control Center</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
-<header><div><div class="eyebrow">LOCAL ANDROID LAB</div><h1>NIGHTWIRE<span>_</span></h1><p>Wireless device control · ADB authorized access only</p></div><div class="status-pill" id="connection">CHECKING DEVICE…</div></header>
-<main>
-<div class="notice"><strong>Security boundary</strong> · This dashboard is bound to this laptop only. It does not bypass Android authorization or provide root access. Keep Wireless debugging enabled only while needed.</div>
-<section class="grid">
-<article class="panel"><h2>01 / WIRELESS LINK</h2>
-<label>Pairing IP / hostname<input id="pairHost" placeholder="192.168.1.50"></label>
-<div class="row"><label>Pairing port<input id="pairPort" type="number" min="1" max="65535" placeholder="37123"></label><label>6-digit code<input id="pairCode" type="password" inputmode="numeric" maxlength="6" placeholder="••••••"></label></div>
-<button onclick="pair()">PAIR DEVICE</button>
-<hr>
-<label>Debugging IP / hostname<input id="debugHost" placeholder="192.168.1.50"></label>
-<label>Debugging port<input id="debugPort" type="number" min="1" max="65535" placeholder="41235"></label>
-<div class="row"><button onclick="connectDevice()">CONNECT</button><button class="danger" onclick="disconnectDevice()">DISCONNECT</button></div>
-<button class="subtle" onclick="restartAdb()">Restart ADB server</button>
-<label>ADB executable path (optional)<input id="adbPath" placeholder="C:\platform-tools\adb.exe"></label><button class="subtle" onclick="saveAdb()">SAVE ADB PATH</button>
-<div id="devices" class="mono small"></div></article>
-<article class="panel"><h2>02 / DEVICE SNAPSHOT</h2><div class="device-id" id="deviceId">No authorized device selected</div><div class="metrics" id="metrics"><div><span>MODEL</span><b>—</b></div><div><span>ANDROID</span><b>—</b></div><div><span>BATTERY / STORAGE</span><b>—</b></div></div><button onclick="refresh()">REFRESH STATUS</button><button class="subtle" onclick="refreshInfo()">Refresh detailed info</button><pre id="deviceInfo" class="output">Waiting for device…</pre></article>
-<article class="panel"><h2>03 / CAPTURE & FILES</h2><button onclick="action('/api/screenshot', {})">CAPTURE SCREENSHOT</button><div class="row"><label>Record seconds (1–180)<input id="recordSeconds" type="number" min="1" max="180" value="30"></label><button onclick="record()">RECORD SCREEN</button></div><hr>
-<label>Remote shared-storage path<input id="remotePath" value="/sdcard/Download"></label><button onclick="listFiles()">LIST DIRECTORY</button><button class="subtle" onclick="pullFile()">PULL FILE TO LAPTOP</button>
-<label>Local file path (for upload/install)<input id="localPath" placeholder="C:\\Users\\you\\Downloads\\file.apk"></label><label>Remote destination path<input id="remoteDest" value="/sdcard/Download/"></label><button class="subtle" onclick="pushFile()">PUSH FILE TO PHONE</button><button class="subtle" onclick="installApk()">INSTALL APK…</button></article>
-<article class="panel"><h2>04 / APPS & SETTINGS</h2><label>Android package name<input id="packageName" placeholder="com.example.app"></label><div class="row"><button onclick="launchApp()">LAUNCH APP</button><button class="danger" onclick="forceStop()">FORCE-STOP…</button></div><button onclick="listApps()">LIST INSTALLED PACKAGES</button><button class="subtle" onclick="listLaunchables()">LIST LAUNCHABLE ACTIVITIES</button><label>Open Settings page<select id="settingsPage"><option value="settings">Main settings</option><option value="wifi">Wi-Fi</option><option value="bluetooth">Bluetooth</option><option value="display">Display</option><option value="developer">Developer options</option><option value="apps">Apps</option><option value="battery">Battery</option></select></label><button onclick="openSettings()">OPEN SETTINGS</button><button class="danger" onclick="uninstallApp()">UNINSTALL PACKAGE…</button><button class="danger" onclick="reboot()">REBOOT DEVICE…</button></article>
-<article class="panel"><h2>05 / DIAGNOSTICS</h2><label>Read-only command<select id="safeCommand"><option value="battery">Battery diagnostics</option><option value="memory">Memory (/proc/meminfo)</option><option value="uptime">Uptime</option><option value="screen">Screen resolution</option><option value="build">Build properties</option><option value="wifi">Wi-Fi status (if permitted)</option><option value="packages">Third-party package list</option></select></label><button onclick="safeCommand()">RUN ALLOWED DIAGNOSTIC</button><button onclick="readLogcat()">READ RECENT LOGCAT</button><hr><label>Private LAN IPv4 only<input id="tcpHost" placeholder="192.168.1.20"></label><div class="row"><label>TCP port<input id="tcpPort" type="number" min="1" max="65535" placeholder="80"></label><button onclick="tcpCheck()">CHECK TCP</button></div><div class="muted small">One target and port per check. Public, loopback, and link-local addresses are rejected.</div></article>
-<article class="panel"><h2>06 / ACTION OUTPUT</h2><div id="message" class="output">Ready. Connect an authorized device to begin.</div><h3>Recent actions</h3><div id="actions" class="actions"></div><button class="subtle" onclick="refresh()">REFRESH LOG</button></article>
-</section>
-<footer><span>NIGHTWIRE / LOCAL SESSION</span><span>Disconnect when finished · Disable Wireless debugging on Android</span></footer>
-</main>
-<script src="{{ url_for('static', filename='app.js') }}"></script>
-</body></html>
+<body class="theme-dark">
+
+  <!-- Top Application Header Bar -->
+  <header class="app-header">
+    <div class="header-left">
+      <button id="sidebarToggleBtn" class="icon-btn" title="Toggle Navigation (Ctrl+B)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+      </button>
+      <div class="brand">
+        <div class="brand-title">NIGHTWIRE <span class="badge-omega">OMEGA</span></div>
+        <div class="brand-subtitle">Wireless ADB Workstation</div>
+      </div>
+    </div>
+
+    <div class="header-center">
+      <div class="device-selector-wrapper">
+        <label for="activeDeviceSelect" class="selector-label">TARGET:</label>
+        <select id="activeDeviceSelect" class="device-dropdown" title="Select Target Android Device">
+          <option value="">Scanning devices…</option>
+        </select>
+        <button id="refreshDevicesBtn" class="btn-tool" title="Refresh Connected Devices">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+        </button>
+      </div>
+      <div id="connectionPill" class="status-badge offline">
+        <span class="status-dot"></span>
+        <span class="status-text">NO DEVICE</span>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <div class="meta-tag" id="laptopIpTag" title="Host Laptop LAN IP">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"></rect><rect x="2" y="14" width="20" height="8" rx="2" ry="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+        <span id="laptopIpValue">127.0.0.1</span>
+      </div>
+
+      <div id="taskIndicator" class="task-indicator hidden" title="Background Tasks Running">
+        <span class="spinner-ring"></span>
+        <span id="taskCount">0 tasks</span>
+      </div>
+
+      <button id="notifBellBtn" class="icon-btn notif-btn" title="Notifications">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+        <span id="notifBadge" class="notif-badge hidden">0</span>
+      </button>
+
+      <button id="toggleOutputBtn" class="btn-tool active" title="Toggle Output Terminal (Ctrl+~)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+        CONSOLE
+      </button>
+    </div>
+  </header>
+
+  <!-- Notification Dropdown Panel -->
+  <div id="notifPanel" class="notif-panel hidden">
+    <div class="notif-header">
+      <span>Event Notifications</span>
+      <button id="clearNotifsBtn" class="link-btn">Clear</button>
+    </div>
+    <div id="notifList" class="notif-list">
+      <div class="empty-notif">No new notifications</div>
+    </div>
+  </div>
+
+  <!-- Main Container -->
+  <div class="app-layout">
+    
+    <!-- Sidebar Navigation -->
+    <nav class="sidebar" id="sidebar">
+      <div class="nav-group">
+        <div class="nav-label">CONTROL</div>
+        <button class="nav-item active" data-page="page-overview">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+          <span>Overview</span>
+        </button>
+        <button class="nav-item" data-page="page-devices">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+          <span>Wireless Link</span>
+        </button>
+        <button class="nav-item" data-page="page-explorer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
+          <span>Device Explorer</span>
+        </button>
+        <button class="nav-item" data-page="page-apps">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
+          <span>Applications</span>
+        </button>
+        <button class="nav-item" data-page="page-files">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+          <span>File Manager</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">DIAGNOSTICS & MEDIA</div>
+        <button class="nav-item" data-page="page-capture">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+          <span>Screen Capture</span>
+        </button>
+        <button class="nav-item" data-page="page-diagnostics">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
+          <span>Diagnostics</span>
+        </button>
+        <button class="nav-item" data-page="page-logcat">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+          <span>Logcat Stream</span>
+        </button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">AUTOMATION & OPS</div>
+        <button class="nav-item" data-page="page-console">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"></polyline><line x1="9" y1="20" x2="15" y2="20"></line><line x1="12" y1="4" x2="12" y2="20"></line></svg>
+          <span>Command Presets</span>
+        </button>
+        <button class="nav-item" data-page="page-automation">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+          <span>Automation Workflows</span>
+        </button>
+        <button class="nav-item" data-page="page-history">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+          <span>Action History</span>
+        </button>
+        <button class="nav-item" data-page="page-settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+          <span>Settings & Health</span>
+        </button>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="build-info">NIGHTWIRE v2.0.0</div>
+        <div class="safety-badge" title="Local-only loopback binding (127.0.0.1)">LOCAL LAB ONLY</div>
+      </div>
+    </nav>
+
+    <!-- Main Workspace Area -->
+    <main class="content-viewport" id="contentViewport">
+
+      <!-- ================= PAGE 1: OVERVIEW ================= -->
+      <section id="page-overview" class="page-container active">
+        <div class="page-header">
+          <h2>Device Laboratory Overview</h2>
+          <div class="page-actions">
+            <button class="btn btn-secondary" onclick="refreshFullStatus()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              Refresh Telemetry
+            </button>
+            <button class="btn btn-primary" onclick="navigateTo('page-capture')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path></svg>
+              Capture Screen
+            </button>
+          </div>
+        </div>
+
+        <!-- Metric Cards Grid -->
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-icon cyan">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect></svg>
+            </div>
+            <div class="metric-data">
+              <div class="metric-label">DEVICE MODEL</div>
+              <div class="metric-value" id="overviewModel">—</div>
+              <div class="metric-sub" id="overviewSerial">No device target</div>
+            </div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-icon green">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="6" width="18" height="12" rx="2"></rect><line x1="23" y1="13" x2="23" y2="11"></line></svg>
+            </div>
+            <div class="metric-data">
+              <div class="metric-label">BATTERY STATUS</div>
+              <div class="metric-value" id="overviewBattery">—</div>
+              <div class="metric-sub" id="overviewBatterySub">Waiting for device</div>
+            </div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-icon purple">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+            </div>
+            <div class="metric-data">
+              <div class="metric-label">ANDROID PLATFORM</div>
+              <div class="metric-value" id="overviewAndroid">—</div>
+              <div class="metric-sub" id="overviewSdk">API Level: —</div>
+            </div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-icon amber">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            </div>
+            <div class="metric-data">
+              <div class="metric-label">DEVICE UPTIME</div>
+              <div class="metric-value" id="overviewUptime">—</div>
+              <div class="metric-sub" id="overviewScreenRes">Resolution: —</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dashboard-columns">
+          <!-- Left Column: Quick Actions & Diagnostics -->
+          <div class="dash-col">
+            <div class="panel">
+              <div class="panel-header">
+                <h3>Quick Controls</h3>
+                <span class="badge">Safe Access</span>
+              </div>
+              <div class="panel-body">
+                <div class="quick-btn-grid">
+                  <button class="btn btn-secondary" onclick="quickAction('/api/screenshot')">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path></svg>
+                    Screenshot
+                  </button>
+                  <button class="btn btn-secondary" onclick="navigateTo('page-files')">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                    Browse Files
+                  </button>
+                  <button class="btn btn-secondary" onclick="quickAction('/api/logcat')">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+                    Read Logcat
+                  </button>
+                  <button class="btn btn-secondary" onclick="runDiagnosticsCheck()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
+                    Health Check
+                  </button>
+                </div>
+
+                <div class="settings-quick-launch">
+                  <label class="input-label">Open Android Settings Menu:</label>
+                  <div class="input-group">
+                    <select id="quickSettingsSelect" class="form-input">
+                      <option value="settings">Main Device Settings</option>
+                      <option value="developer">Developer Options</option>
+                      <option value="wifi">Wi-Fi Settings</option>
+                      <option value="bluetooth">Bluetooth Settings</option>
+                      <option value="display">Display Settings</option>
+                      <option value="apps">Installed Apps Settings</option>
+                      <option value="battery">Battery Saver Settings</option>
+                      <option value="storage">Storage Settings</option>
+                    </select>
+                    <button class="btn btn-primary" onclick="launchSettingsScreen()">Launch</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Connected Device List -->
+            <div class="panel">
+              <div class="panel-header">
+                <h3>Connected ADB Devices</h3>
+                <button class="link-btn" onclick="navigateTo('page-devices')">Pair / Connect</button>
+              </div>
+              <div class="panel-body no-padding">
+                <div id="overviewDevicesTable" class="table-responsive">
+                  <div class="empty-state">No connected devices detected.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Recent Activity & Quick Telemetry -->
+          <div class="dash-col">
+            <div class="panel">
+              <div class="panel-header">
+                <h3>Recent Action Log</h3>
+                <button class="link-btn" onclick="navigateTo('page-history')">View Full History</button>
+              </div>
+              <div class="panel-body no-padding">
+                <div id="overviewActivityFeed" class="activity-feed">
+                  <div class="empty-state">No actions executed yet.</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Security Boundary Notice -->
+            <div class="notice-box info">
+              <div class="notice-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
+                Security & Authorization Notice
+              </div>
+              <p>NIGHTWIRE operates entirely over authenticated ADB. All operations use official Android platform commands without root elevation or remote tunnels. Keep Wireless Debugging enabled on your phone only while active.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE 2: WIRELESS LINK & DEVICES ================= -->
+      <section id="page-devices" class="page-container">
+        <div class="page-header">
+          <h2>Wireless ADB Link Management</h2>
+          <div class="page-actions">
+            <button class="btn btn-secondary" onclick="restartAdbServer()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              Restart ADB Server
+            </button>
+          </div>
+        </div>
+
+        <div class="grid-2col">
+          <!-- Step 1: Wireless Pairing Card -->
+          <div class="panel">
+            <div class="panel-header">
+              <h3>1. Official Wireless Pairing</h3>
+              <span class="badge blue">One-Time Step</span>
+            </div>
+            <div class="panel-body">
+              <div class="instructions-callout">
+                <strong>How to find pairing info on Android:</strong>
+                <ol>
+                  <li>Open <strong>Settings &gt; Developer options</strong>.</li>
+                  <li>Enable <strong>Wireless debugging</strong>.</li>
+                  <li>Tap <strong>"Pair device with pairing code"</strong>.</li>
+                  <li>Enter the displayed pairing IP, port, and temporary 6-digit code below.</li>
+                </ol>
+              </div>
+
+              <div class="form-group">
+                <label class="input-label">Pairing Host / IP Address:</label>
+                <input type="text" id="pairHost" class="form-input" placeholder="e.g. 192.168.1.50">
+              </div>
+
+              <div class="form-row">
+                <div class="form-group flex-1">
+                  <label class="input-label">Pairing Port:</label>
+                  <input type="number" id="pairPort" class="form-input" min="1" max="65535" placeholder="e.g. 37123">
+                </div>
+                <div class="form-group flex-1">
+                  <label class="input-label">6-Digit Pairing Code:</label>
+                  <input type="password" id="pairCode" class="form-input" maxlength="6" inputmode="numeric" placeholder="••••••">
+                </div>
+              </div>
+
+              <div class="button-row">
+                <button class="btn btn-primary" onclick="submitPairing()">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+                  Pair Device with Android
+                </button>
+              </div>
+              <div class="input-hint">Pairing codes are temporary and cleared immediately after execution. Never saved or logged.</div>
+            </div>
+          </div>
+
+          <!-- Step 2: Wireless Connect Card -->
+          <div class="panel">
+            <div class="panel-header">
+              <h3>2. Wireless Debugging Connection</h3>
+              <span class="badge green">Routine Session</span>
+            </div>
+            <div class="panel-body">
+              <div class="instructions-callout">
+                <strong>Connecting after pairing:</strong>
+                <p>Android displays the connection port on the main Wireless debugging screen (often different from the pairing port). Enter that connection IP and port below.</p>
+              </div>
+
+              <div class="form-group">
+                <label class="input-label">Debugging Host / IP Address:</label>
+                <input type="text" id="debugHost" class="form-input" placeholder="e.g. 192.168.1.50">
+              </div>
+
+              <div class="form-group">
+                <label class="input-label">Debugging Connection Port:</label>
+                <input type="number" id="debugPort" class="form-input" min="1" max="65535" placeholder="e.g. 41235">
+              </div>
+
+              <div class="button-row">
+                <button class="btn btn-primary" onclick="submitConnect()">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"></path><path d="M12 5l7 7-7 7"></path></svg>
+                  Connect Session
+                </button>
+                <button class="btn btn-danger" onclick="disconnectActiveDevice()">
+                  Disconnect
+                </button>
+              </div>
+              <div class="input-hint">Ensure phone and laptop are connected to the same local Wi-Fi network.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Saved Profiles and Connected Devices Panel -->
+        <div class="panel margin-top">
+          <div class="panel-header">
+            <h3>Discovered & Saved Device Profiles</h3>
+            <button class="btn btn-secondary btn-sm" onclick="refreshDevicesList()">Refresh</button>
+          </div>
+          <div class="panel-body no-padding">
+            <div class="table-responsive">
+              <table class="data-table" id="devicesTable">
+                <thead>
+                  <tr>
+                    <th>Target Serial</th>
+                    <th>State</th>
+                    <th>Model / Brand</th>
+                    <th>Custom Nickname</th>
+                    <th>Last Connected</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="devicesTableBody">
+                  <tr><td colspan="6" class="text-center muted">Loading devices…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE 3: DEVICE EXPLORER ================= -->
+      <section id="page-explorer" class="page-container">
+        <div class="page-header">
+          <h2>Android Device Explorer & Hardware Telemetry</h2>
+          <div class="page-actions">
+            <button class="btn btn-secondary" onclick="refreshDetailedInfo()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              Refresh Snapshot
+            </button>
+            <button class="btn btn-secondary" onclick="exportDeviceSnapshot()">Export JSON</button>
+          </div>
+        </div>
+
+        <div class="explorer-grid">
+          <!-- Hardware Card -->
+          <div class="panel">
+            <div class="panel-header"><h3>Hardware & Identity</h3></div>
+            <div class="panel-body">
+              <table class="key-value-table">
+                <tr><td>Model</td><td id="expModel" class="mono">—</td></tr>
+                <tr><td>Manufacturer</td><td id="expManufacturer" class="mono">—</td></tr>
+                <tr><td>Brand</td><td id="expBrand" class="mono">—</td></tr>
+                <tr><td>CPU Architecture</td><td id="expCpu" class="mono">—</td></tr>
+                <tr><td>Fingerprint</td><td id="expFingerprint" class="mono small-text text-truncate">—</td></tr>
+              </table>
+            </div>
+          </div>
+
+          <!-- Software Card -->
+          <div class="panel">
+            <div class="panel-header"><h3>OS & Security</h3></div>
+            <div class="panel-body">
+              <table class="key-value-table">
+                <tr><td>Android Release</td><td id="expRelease" class="mono">—</td></tr>
+                <tr><td>SDK Level</td><td id="expSdk" class="mono">—</td></tr>
+                <tr><td>Security Patch</td><td id="expPatch" class="mono">—</td></tr>
+                <tr><td>System Uptime</td><td id="expUptime" class="mono">—</td></tr>
+                <tr><td>Installed User Apps</td><td id="expUserApps" class="mono">—</td></tr>
+              </table>
+            </div>
+          </div>
+
+          <!-- Battery Card -->
+          <div class="panel">
+            <div class="panel-header"><h3>Battery Diagnostics</h3></div>
+            <div class="panel-body">
+              <table class="key-value-table">
+                <tr><td>Percentage</td><td id="expBattPct" class="mono">—</td></tr>
+                <tr><td>Status</td><td id="expBattStatus" class="mono">—</td></tr>
+                <tr><td>Health</td><td id="expBattHealth" class="mono">—</td></tr>
+                <tr><td>Voltage</td><td id="expBattVolt" class="mono">—</td></tr>
+                <tr><td>Temperature</td><td id="expBattTemp" class="mono">—</td></tr>
+              </table>
+            </div>
+          </div>
+
+          <!-- Display & Memory Card -->
+          <div class="panel">
+            <div class="panel-header"><h3>Display & Memory</h3></div>
+            <div class="panel-body">
+              <table class="key-value-table">
+                <tr><td>Screen Resolution</td><td id="expScreenRes" class="mono">—</td></tr>
+                <tr><td>Display Density</td><td id="expScreenDensity" class="mono">—</td></tr>
+                <tr><td>Total RAM</td><td id="expMemTotal" class="mono">—</td></tr>
+                <tr><td>Free RAM</td><td id="expMemFree" class="mono">—</td></tr>
+                <tr><td>Available RAM</td><td id="expMemAvail" class="mono">—</td></tr>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Partitions Table -->
+        <div class="panel margin-top">
+          <div class="panel-header"><h3>Storage Partitions (/data &amp; /sdcard)</h3></div>
+          <div class="panel-body no-padding">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Filesystem</th>
+                    <th>Total Size</th>
+                    <th>Used</th>
+                    <th>Available</th>
+                    <th>Use %</th>
+                    <th>Mounted On</th>
+                  </tr>
+                </thead>
+                <tbody id="expStorageBody">
+                  <tr><td colspan="6" class="text-center muted">No storage data loaded.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE 4: APPLICATIONS ================= -->
+      <section id="page-apps" class="page-container">
+        <div class="page-header">
+          <h2>Application Manager</h2>
+          <div class="page-actions">
+            <button class="btn btn-secondary" onclick="exportPackageList()">Export List</button>
+            <button class="btn btn-primary" onclick="openInstallModal()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              Install APK…
+            </button>
+          </div>
+        </div>
+
+        <!-- Search & Filter Bar -->
+        <div class="panel">
+          <div class="panel-body">
+            <div class="filter-bar">
+              <div class="search-input-wrapper flex-2">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input type="text" id="appSearchInput" class="form-input" placeholder="Search package name (e.g. chrome, camera, whatsapp)…" oninput="filterAppsTable()">
+              </div>
+              <div class="filter-tabs">
+                <button class="tab-btn active" data-filter="user" onclick="switchAppFilter('user')">User Apps</button>
+                <button class="tab-btn" data-filter="all" onclick="switchAppFilter('all')">All Packages</button>
+                <button class="tab-btn" data-filter="system" onclick="switchAppFilter('system')">System Apps</button>
+                <button class="tab-btn" data-filter="launchable" onclick="switchAppFilter('launchable')">Launchables</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Applications Table -->
+        <div class="panel margin-top">
+          <div class="panel-header">
+            <span id="appCountLabel">Installed Packages</span>
+            <button class="btn btn-secondary btn-sm" onclick="loadPackages()">Refresh</button>
+          </div>
+          <div class="panel-body no-padding">
+            <div class="table-responsive">
+              <table class="data-table" id="appsTable">
+                <thead>
+                  <tr>
+                    <th>Package Identifier</th>
+                    <th>Type</th>
+                    <th style="width: 280px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="appsTableBody">
+                  <tr><td colspan="3" class="text-center muted">Click refresh to load installed packages.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE 5: FILE MANAGER ================= -->
+      <section id="page-files" class="page-container">
+        <div class="page-header">
+          <h2>Shared Storage File Manager (/sdcard)</h2>
+          <div class="page-actions">
+            <button class="btn btn-secondary" onclick="openNewFolderPrompt()">New Directory</button>
+            <button class="btn btn-primary" onclick="openPushFileModal()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+              Push File to Phone
+            </button>
+          </div>
+        </div>
+
+        <!-- Navigation Bar -->
+        <div class="panel">
+          <div class="panel-body">
+            <div class="file-path-nav">
+              <button id="fileUpBtn" class="btn btn-secondary" title="Parent Directory" onclick="navigateFileUp()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+                Up
+              </button>
+              <div class="path-display" id="currentFilePath">/sdcard/Download</div>
+              <button class="btn btn-secondary" onclick="refreshDirectory()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Files Table -->
+        <div class="panel margin-top">
+          <div class="panel-body no-padding">
+            <div class="table-responsive">
+              <table class="data-table" id="filesTable">
+                <thead>
+                  <tr>
+                    <th>Item Name</th>
+                    <th>Permissions</th>
+                    <th>File Size</th>
+                    <th>Modified</th>
+                    <th style="width: 220px;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="filesTableBody">
+                  <tr><td colspan="5" class="text-center muted">Loading files…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE 6: SCREEN CAPTURE & RECORDING ================= -->
+      <section id="page-capture" class="page-container">
+        <div class="page-header">
+          <h2>Screen Capture &amp; Recording Studio</h2>
+        </div>
+
+        <div class="grid-2col">
+          <!-- Screenshot Card -->
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Take Screenshot</h3>
+              <span class="badge blue">PNG</span>
+            </div>
+            <div class="panel-body">
+              <p class="muted">Captures the current display buffer via official ADB <code>screencap</code> and automatically pulls it to the PC capture storage.</p>
+              <div class="button-row">
+                <button class="btn btn-primary" onclick="takeScreenshot()">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                  Capture Now
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Screen Record Card -->
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Screen Recording</h3>
+              <span class="badge purple">MP4</span>
+            </div>
+            <div class="panel-body">
+              <div class="form-group">
+                <label class="input-label">Recording Duration (1–180 seconds):</label>
+                <div class="input-group">
+                  <input type="number" id="recordSeconds" class="form-input" min="1" max="180" value="30">
+                  <button class="btn btn-danger" onclick="startScreenRecording()">
+                    <span class="rec-dot"></span>
+                    Start Recording
+                  </button>
+                </div>
+              </div>
+              <div class="input-hint">Runs in the background without freezing the workstation. Once finished, video is pulled automatically.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Captures Gallery -->
+        <div class="panel margin-top">
+          <div class="panel-header">
+            <h3>Captured Media Gallery</h3>
+            <button class="btn btn-secondary btn-sm" onclick="loadCapturesList()">Refresh Gallery</button>
+          </div>
+          <div class="panel-body">
+            <div id="capturesGallery" class="captures-grid">
+              <div class="empty-state">No screenshots or recordings in local storage yet.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE 7: DIAGNOSTICS ================= -->
+      <section id="page-diagnostics" class="page-container">
+        <div class="page-header">
+          <h2>System Diagnostic Center</h2>
+          <div class="page-actions">
+            <button class="btn btn-primary" onclick="runDiagnosticsCheck()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"></path></svg>
+              Run Full Diagnostics
+            </button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Automated Health Verification</h3>
+            <span id="diagnosticTimestamp" class="badge">Not run yet</span>
+          </div>
+          <div class="panel-body no-padding">
+            <div id="diagnosticChecksList" class="checks-list">
+              <div class="empty-state">Click "Run Full Diagnostics" to verify ADB executable, daemon status, authorizations, and device response.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Network TCP Check -->
+        <div class="panel margin-top">
+          <div class="panel-header"><h3>Private LAN TCP Port Reachability Probe</h3></div>
+          <div class="panel-body">
+            <div class="form-row">
+              <div class="form-group flex-2">
+                <label class="input-label">Private LAN IPv4 Address (RFC1918):</label>
+                <input type="text" id="tcpHostInput" class="form-input" placeholder="e.g. 192.168.1.50">
+              </div>
+              <div class="form-group flex-1">
+                <label class="input-label">Target Port:</label>
+                <input type="number" id="tcpPortInput" class="form-input" min="1" max="65535" placeholder="e.g. 5555">
+              </div>
+              <div class="form-group align-end">
+                <button class="btn btn-secondary" onclick="runTcpProbe()">Probe TCP Socket</button>
+              </div>
+            </div>
+            <div class="input-hint">Security restriction: Public, loopback, and link-local addresses are rejected to prevent improper probing.</div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE 8: LOGCAT ================= -->
+      <section id="page-logcat" class="page-container">
+        <div class="page-header">
+          <h2>Android Logcat Stream Reader</h2>
+          <div class="page-actions">
+            <button class="btn btn-secondary" onclick="clearLogcatBuffer()">Clear Buffer</button>
+            <button class="btn btn-secondary" onclick="exportLogcat()">Export Logs</button>
+            <button class="btn btn-primary" onclick="readLogcatStream()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+              Read Buffer
+            </button>
+          </div>
+        </div>
+
+        <!-- Logcat Filter Toolbar -->
+        <div class="panel">
+          <div class="panel-body">
+            <div class="filter-bar">
+              <div class="form-group" style="min-width: 140px;">
+                <label class="input-label">Min Level:</label>
+                <select id="logLevelSelect" class="form-input">
+                  <option value="">All (Verbose+)</option>
+                  <option value="D">Debug (D+)</option>
+                  <option value="I" selected>Info (I+)</option>
+                  <option value="W">Warning (W+)</option>
+                  <option value="E">Error (E+)</option>
+                  <option value="F">Fatal (F)</option>
+                </select>
+              </div>
+
+              <div class="form-group flex-1">
+                <label class="input-label">Tag Filter (e.g. ActivityManager):</label>
+                <input type="text" id="logTagInput" class="form-input" placeholder="Tag name">
+              </div>
+
+              <div class="form-group flex-2">
+                <label class="input-label">Search Keyword / Pattern:</label>
+                <input type="text" id="logQueryInput" class="form-input" placeholder="Keyword in message…">
+              </div>
+
+              <div class="form-group" style="min-width: 110px;">
+                <label class="input-label">Max Lines:</label>
+                <select id="logLimitSelect" class="form-input">
+                  <option value="100">100 lines</option>
+                  <option value="250" selected>250 lines</option>
+                  <option value="500">500 lines</option>
+                  <option value="1000">1000 lines</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Logcat Output Terminal -->
+        <div class="panel margin-top">
+          <div class="panel-header">
+            <span>Log Output</span>
+            <span id="logcatCountBadge" class="badge">0 entries</span>
+          </div>
+          <div class="panel-body no-padding">
+            <div id="logcatTerminal" class="logcat-terminal">
+              <div class="logcat-empty">Click "Read Buffer" to stream latest Android logcat entries.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE 9: COMMAND PRESETS ================= -->
+      <section id="page-console" class="page-container">
+        <div class="page-header">
+          <h2>Command Console &amp; Presets</h2>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Verified Diagnostic Presets</h3>
+            <span class="badge blue">Safe Shell</span>
+          </div>
+          <div class="panel-body">
+            <div id="presetsGrid" class="presets-grid">
+              <!-- Dynamically populated presets -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Controlled Command Execution Panel -->
+        <div class="panel margin-top">
+          <div class="panel-header">
+            <h3>Direct Shell Command Execution</h3>
+            <span class="badge amber">Target: Selected Device</span>
+          </div>
+          <div class="panel-body">
+            <div class="form-group">
+              <label class="input-label">Command Arguments (e.g. <code>dumpsys battery</code> or <code>pm list packages -3</code>):</label>
+              <div class="input-group">
+                <span class="cli-prefix">adb shell</span>
+                <input type="text" id="customCommandInput" class="form-input mono" placeholder="dumpsys battery">
+                <button class="btn btn-primary" onclick="runCustomCommand()">Execute</button>
+              </div>
+            </div>
+            <div class="input-hint">Commands are parsed into safe argument arrays. Subprocesses run without operating-system shell concatenation.</div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE 10: AUTOMATION & TASKS ================= -->
+      <section id="page-automation" class="page-container">
+        <div class="page-header">
+          <h2>Automation &amp; Multi-step Workflows</h2>
+          <div class="page-actions">
+            <button class="btn btn-primary" onclick="openNewTaskModal()">+ New Workflow</button>
+          </div>
+        </div>
+
+        <!-- Active Background Tasks -->
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Active Background Executions</h3>
+            <button class="btn btn-secondary btn-sm" onclick="loadActiveTasks()">Refresh</button>
+          </div>
+          <div class="panel-body no-padding">
+            <div id="activeTasksList" class="table-responsive">
+              <div class="empty-state">No background tasks currently running.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Task Definitions Cards -->
+        <div class="panel margin-top">
+          <div class="panel-header"><h3>Workflow Definitions</h3></div>
+          <div class="panel-body">
+            <div id="taskDefsGrid" class="task-defs-grid">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Past Execution Runs -->
+        <div class="panel margin-top">
+          <div class="panel-header">
+            <h3>Past Task Runs</h3>
+            <button class="btn btn-secondary btn-sm" onclick="loadTaskRuns()">Refresh</button>
+          </div>
+          <div class="panel-body no-padding">
+            <div class="table-responsive">
+              <table class="data-table" id="taskRunsTable">
+                <thead>
+                  <tr>
+                    <th>Workflow</th>
+                    <th>Device</th>
+                    <th>Status</th>
+                    <th>Started</th>
+                    <th>Duration</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="taskRunsTableBody">
+                  <tr><td colspan="6" class="text-center muted">No task executions recorded.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE 11: ACTION HISTORY ================= -->
+      <section id="page-history" class="page-container">
+        <div class="page-header">
+          <h2>Persistent Action History</h2>
+          <div class="page-actions">
+            <button class="btn btn-secondary" onclick="exportHistory('csv')">Export CSV</button>
+            <button class="btn btn-secondary" onclick="exportHistory('json')">Export JSON</button>
+            <button class="btn btn-danger" onclick="clearHistoryWithPrompt()">Clear History…</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-body">
+            <div class="filter-bar">
+              <div class="search-input-wrapper flex-2">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                <input type="text" id="historySearchInput" class="form-input" placeholder="Search action names, results, errors…" oninput="filterHistoryTable()">
+              </div>
+              <div class="filter-tabs">
+                <button class="tab-btn active" data-hfilter="" onclick="filterHistoryStatus('')">All</button>
+                <button class="tab-btn" data-hfilter="SUCCEEDED" onclick="filterHistoryStatus('SUCCEEDED')">Succeeded</button>
+                <button class="tab-btn" data-hfilter="FAILED" onclick="filterHistoryStatus('FAILED')">Failed</button>
+                <button class="tab-btn" data-hfilter="TIMED_OUT" onclick="filterHistoryStatus('TIMED_OUT')">Timed Out</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel margin-top">
+          <div class="panel-body no-padding">
+            <div class="table-responsive">
+              <table class="data-table" id="historyTable">
+                <thead>
+                  <tr>
+                    <th>Action</th>
+                    <th>Target Device</th>
+                    <th>Status</th>
+                    <th>Start Time</th>
+                    <th>Duration</th>
+                    <th>Inspect</th>
+                  </tr>
+                </thead>
+                <tbody id="historyTableBody">
+                  <tr><td colspan="6" class="text-center muted">Loading action history…</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE 12: SETTINGS & HEALTH ================= -->
+      <section id="page-settings" class="page-container">
+        <div class="page-header">
+          <h2>Workstation Settings &amp; System Health</h2>
+          <div class="page-actions">
+            <button class="btn btn-primary" onclick="saveSettingsForm()">Save Changes</button>
+          </div>
+        </div>
+
+        <div class="grid-2col">
+          <!-- Configuration Form -->
+          <div class="panel">
+            <div class="panel-header"><h3>ADB &amp; Workspace Configuration</h3></div>
+            <div class="panel-body">
+              <div class="form-group">
+                <label class="input-label">ADB Executable Path:</label>
+                <input type="text" id="settingAdbPath" class="form-input" placeholder="C:\platform-tools\adb.exe">
+                <div class="input-hint">Leave blank to auto-detect from system PATH or Android SDK platform-tools.</div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group flex-1">
+                  <label class="input-label">Command Timeout (sec):</label>
+                  <input type="number" id="settingTimeout" class="form-input" min="5" max="300" value="15">
+                </div>
+                <div class="form-group flex-1">
+                  <label class="input-label">Output Limit (chars):</label>
+                  <input type="number" id="settingOutputLimit" class="form-input" min="1000" max="100000" value="25000">
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="input-label">Downloads Destination Directory:</label>
+                <input type="text" id="settingDownloadDir" class="form-input" value="downloads">
+              </div>
+
+              <div class="form-group">
+                <label class="input-label">Captures Destination Directory:</label>
+                <input type="text" id="settingCaptureDir" class="form-input" value="captures">
+              </div>
+            </div>
+          </div>
+
+          <!-- Application Diagnostic Health -->
+          <div class="panel">
+            <div class="panel-header"><h3>Application Diagnostic Health</h3></div>
+            <div class="panel-body">
+              <table class="key-value-table">
+                <tr><td>Python Runtime</td><td id="healthPython" class="mono">—</td></tr>
+                <tr><td>Operating System</td><td id="healthOs" class="mono">—</td></tr>
+                <tr><td>ADB Executable</td><td id="healthAdbExe" class="mono text-truncate">—</td></tr>
+                <tr><td>Database Storage</td><td id="healthDbSize" class="mono">—</td></tr>
+                <tr><td>Total History Records</td><td id="healthActionsCount" class="mono">—</td></tr>
+                <tr><td>Dashboard Binding</td><td class="mono">127.0.0.1:8765 (Loopback Safe)</td></tr>
+              </table>
+              <div class="button-row margin-top">
+                <button class="btn btn-secondary" onclick="loadSystemHealth()">Refresh Health</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+
+  <!-- ================= DOCKABLE PERSISTENT OUTPUT VIEWER ================= -->
+  <!-- CRITICAL: Never overwritten by background status polling! -->
+  <footer id="outputConsole" class="output-console">
+    <div class="console-header">
+      <div class="console-title">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+        <span>ACTION OUTPUT CONSOLE</span>
+        <span id="consoleStatusBadge" class="badge">READY</span>
+        <span id="consoleDurationBadge" class="meta-badge">0ms</span>
+      </div>
+
+      <div class="console-tabs">
+        <button class="tab-btn active" data-ctab="out" onclick="switchConsoleTab('out')">Result / Stdout</button>
+        <button class="tab-btn" data-ctab="err" onclick="switchConsoleTab('err')">Stderr / Error</button>
+        <button class="tab-btn" data-ctab="raw" onclick="switchConsoleTab('raw')">Full Payload</button>
+      </div>
+
+      <div class="console-actions">
+        <button class="btn-tool" onclick="copyConsoleOutput()" title="Copy to Clipboard">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+          Copy
+        </button>
+        <button class="btn-tool" onclick="downloadConsoleOutput()" title="Save as File">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          Save
+        </button>
+        <button class="btn-tool" onclick="clearConsoleOutput()" title="Clear Console Display">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          Clear
+        </button>
+        <button id="consoleExpandBtn" class="btn-tool" onclick="toggleConsoleExpand()" title="Expand/Minimize Console">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="console-body">
+      <pre id="consolePre" class="console-text">Ready. Target an authorized Android device and execute any command or workflow.</pre>
+    </div>
+  </footer>
+
+
+  <!-- ================= MODALS & DIALOGS ================= -->
+  
+  <!-- Generic Confirmation Modal -->
+  <div id="confirmModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="confirmModalTitle">Confirm Action</h3>
+        <button class="icon-btn" onclick="closeModal('confirmModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmModalMessage">Are you sure you want to proceed?</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('confirmModal')">Cancel</button>
+        <button id="confirmModalOkBtn" class="btn btn-danger">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Install APK Modal -->
+  <div id="installModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Install Android Package (.apk)</h3>
+        <button class="icon-btn" onclick="closeModal('installModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="input-label">Local PC APK File Path:</label>
+          <input type="text" id="installApkPath" class="form-input" placeholder="e.g. C:\Downloads\app-release.apk">
+        </div>
+        <div class="checkbox-group">
+          <label><input type="checkbox" id="installApkConfirm"> I verify that this APK is legitimate and understand that application packages can run code on the phone.</label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('installModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="submitInstallApk()">Install APK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Push File Modal -->
+  <div id="pushModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Push File to Phone Shared Storage</h3>
+        <button class="icon-btn" onclick="closeModal('pushModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="input-label">Local PC Source File Path:</label>
+          <input type="text" id="pushLocalPath" class="form-input" placeholder="e.g. C:\Users\you\Desktop\sample.pdf">
+        </div>
+        <div class="form-group">
+          <label class="input-label">Remote Destination Path on Phone:</label>
+          <input type="text" id="pushRemotePath" class="form-input" value="/sdcard/Download/">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('pushModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="submitPushFile()">Push File</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Task Modal -->
+  <div id="newTaskModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3>Create Automation Workflow</h3>
+        <button class="icon-btn" onclick="closeModal('newTaskModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="input-label">Workflow Name:</label>
+          <input type="text" id="newTaskName" class="form-input" placeholder="e.g. Full Battery & Storage Audit">
+        </div>
+        <div class="form-group">
+          <label class="input-label">Description:</label>
+          <input type="text" id="newTaskDesc" class="form-input" placeholder="Collects battery and disk usage metrics">
+        </div>
+        <div class="form-group">
+          <label class="input-label">Category:</label>
+          <select id="newTaskCategory" class="form-input">
+            <option value="diagnostic">Diagnostic</option>
+            <option value="inventory">Inventory</option>
+            <option value="cleanup">Cleanup</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="input-label">Workflow Steps (JSON Array of commands):</label>
+          <textarea id="newTaskWorkflowJson" class="form-input mono" rows="5" placeholder='[{"name":"Battery","command":"battery"},{"name":"Storage","command":"storage"}]'></textarea>
+          <div class="input-hint">Available command keys: battery, memory, uptime, screen, density, build, wifi, packages, storage, cpu.</div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('newTaskModal')">Cancel</button>
+        <button class="btn btn-primary" onclick="submitNewTask()">Save Workflow</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Toast Notification Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Application JS Script -->
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
