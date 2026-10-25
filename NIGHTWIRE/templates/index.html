@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NIGHTWIRE · Android Lab Controller</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header><div><div class="eyebrow">LOCAL ANDROID LAB</div><h1>NIGHTWIRE<span>_</span></h1><p>Wireless device control · ADB authorized access only</p></div><div class="status-pill" id="connection">CHECKING DEVICE…</div></header>
+<main>
+<div class="notice"><strong>Security boundary</strong> · This dashboard is bound to this laptop only. It does not bypass Android authorization or provide root access. Keep Wireless debugging enabled only while needed.</div>
+<section class="grid">
+<article class="panel"><h2>01 / WIRELESS LINK</h2>
+<label>Pairing IP / hostname<input id="pairHost" placeholder="192.168.1.50"></label>
+<div class="row"><label>Pairing port<input id="pairPort" type="number" min="1" max="65535" placeholder="37123"></label><label>6-digit code<input id="pairCode" type="password" inputmode="numeric" maxlength="6" placeholder="••••••"></label></div>
+<button onclick="pair()">PAIR DEVICE</button>
+<hr>
+<label>Debugging IP / hostname<input id="debugHost" placeholder="192.168.1.50"></label>
+<label>Debugging port<input id="debugPort" type="number" min="1" max="65535" placeholder="41235"></label>
+<div class="row"><button onclick="connectDevice()">CONNECT</button><button class="danger" onclick="disconnectDevice()">DISCONNECT</button></div>
+<button class="subtle" onclick="restartAdb()">Restart ADB server</button>
+<label>ADB executable path (optional)<input id="adbPath" placeholder="C:\platform-tools\adb.exe"></label><button class="subtle" onclick="saveAdb()">SAVE ADB PATH</button>
+<div id="devices" class="mono small"></div></article>
+<article class="panel"><h2>02 / DEVICE SNAPSHOT</h2><div class="device-id" id="deviceId">No authorized device selected</div><div class="metrics" id="metrics"><div><span>MODEL</span><b>—</b></div><div><span>ANDROID</span><b>—</b></div><div><span>BATTERY / STORAGE</span><b>—</b></div></div><button onclick="refresh()">REFRESH STATUS</button><button class="subtle" onclick="refreshInfo()">Refresh detailed info</button><pre id="deviceInfo" class="output">Waiting for device…</pre></article>
+<article class="panel"><h2>03 / CAPTURE & FILES</h2><button onclick="action('/api/screenshot', {})">CAPTURE SCREENSHOT</button><div class="row"><label>Record seconds (1–180)<input id="recordSeconds" type="number" min="1" max="180" value="30"></label><button onclick="record()">RECORD SCREEN</button></div><hr>
+<label>Remote shared-storage path<input id="remotePath" value="/sdcard/Download"></label><button onclick="listFiles()">LIST DIRECTORY</button><button class="subtle" onclick="pullFile()">PULL FILE TO LAPTOP</button>
+<label>Local file path (for upload/install)<input id="localPath" placeholder="C:\\Users\\you\\Downloads\\file.apk"></label><label>Remote destination path<input id="remoteDest" value="/sdcard/Download/"></label><button class="subtle" onclick="pushFile()">PUSH FILE TO PHONE</button><button class="subtle" onclick="installApk()">INSTALL APK…</button></article>
+<article class="panel"><h2>04 / APPS & SETTINGS</h2><label>Android package name<input id="packageName" placeholder="com.example.app"></label><div class="row"><button onclick="launchApp()">LAUNCH APP</button><button class="danger" onclick="forceStop()">FORCE-STOP…</button></div><button onclick="listApps()">LIST INSTALLED PACKAGES</button><button class="subtle" onclick="listLaunchables()">LIST LAUNCHABLE ACTIVITIES</button><label>Open Settings page<select id="settingsPage"><option value="settings">Main settings</option><option value="wifi">Wi-Fi</option><option value="bluetooth">Bluetooth</option><option value="display">Display</option><option value="developer">Developer options</option><option value="apps">Apps</option><option value="battery">Battery</option></select></label><button onclick="openSettings()">OPEN SETTINGS</button><button class="danger" onclick="uninstallApp()">UNINSTALL PACKAGE…</button><button class="danger" onclick="reboot()">REBOOT DEVICE…</button></article>
+<article class="panel"><h2>05 / DIAGNOSTICS</h2><label>Read-only command<select id="safeCommand"><option value="battery">Battery diagnostics</option><option value="memory">Memory (/proc/meminfo)</option><option value="uptime">Uptime</option><option value="screen">Screen resolution</option><option value="build">Build properties</option><option value="wifi">Wi-Fi status (if permitted)</option><option value="packages">Third-party package list</option></select></label><button onclick="safeCommand()">RUN ALLOWED DIAGNOSTIC</button><button onclick="readLogcat()">READ RECENT LOGCAT</button><hr><label>Private LAN IPv4 only<input id="tcpHost" placeholder="192.168.1.20"></label><div class="row"><label>TCP port<input id="tcpPort" type="number" min="1" max="65535" placeholder="80"></label><button onclick="tcpCheck()">CHECK TCP</button></div><div class="muted small">One target and port per check. Public, loopback, and link-local addresses are rejected.</div></article>
+<article class="panel"><h2>06 / ACTION OUTPUT</h2><div id="message" class="output">Ready. Connect an authorized device to begin.</div><h3>Recent actions</h3><div id="actions" class="actions"></div><button class="subtle" onclick="refresh()">REFRESH LOG</button></article>
+</section>
+<footer><span>NIGHTWIRE / LOCAL SESSION</span><span>Disconnect when finished · Disable Wireless debugging on Android</span></footer>
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body></html>

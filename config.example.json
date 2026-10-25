@@ -1,0 +1,9 @@
+{
+  "adb_path": "",
+  "host": "127.0.0.1",
+  "port": 8765,
+  "command_timeout_seconds": 15,
+  "output_limit_chars": 20000,
+  "download_dir": "downloads",
+  "capture_dir": "captures"
+}
