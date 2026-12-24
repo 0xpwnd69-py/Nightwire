@@ -94,6 +94,30 @@ class ADBManager:
         except OSError as exc:
             raise ADBError(f"Operating system failed to start ADB: {exc}")
 
+    def run_binary(
+        self,
+        args: List[str],
+        timeout: Optional[int] = None
+    ) -> bytes:
+        cmd = [self.executable(), *[str(a) for a in args]]
+        to = timeout or self.timeout
+        try:
+            res = subprocess.run(
+                cmd,
+                capture_output=True,
+                timeout=to,
+                shell=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            )
+            if res.returncode != 0:
+                err_text = res.stderr.decode("utf-8", errors="ignore")
+                raise ADBError(f"ADB command failed: {err_text}", stderr=err_text, returncode=res.returncode)
+            return res.stdout
+        except subprocess.TimeoutExpired:
+            raise ADBError(f"ADB command timed out after {to}s", returncode=-99)
+        except OSError as exc:
+            raise ADBError(f"Operating system failed to start ADB: {exc}")
+
     def run(
         self,
         args: List[str],

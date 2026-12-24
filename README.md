@@ -57,17 +57,44 @@ The workstation interface will be immediately available at:
 - Uninstall packages with confirmation.
 - Direct shortcuts to Android settings pages (Developer Options, Wi-Fi, Display, Battery, Apps).
 
-### 6. Screen Capture & Media Studio
+### 6. Device Remote Control & Screen Mirroring
+- **High-Frequency Live Mirror:** High-speed display streaming via direct `exec-out screencap -p` binary pipeline with configurable frame rate (Turbo ~3-4 FPS, Normal, Eco, Manual) and latency counter.
+- **Direct Touch & Gestures:**
+  - Click anywhere on the phone mirror display to trigger `adb shell input tap X Y` with automatic coordinate scaling and visual ripple animation.
+  - Click and drag to execute `adb shell input swipe X1 Y1 X2 Y2 <duration>` gestures.
+- **Hardware Keys & Navigation Deck:** One-click shortcuts for Back (`4`), Home (`3`), Recents (`187`), Power (`26`), Volume Up/Down (`24`/`25`), Enter (`66`), Backspace (`67`), and Camera Shutter (`27`).
+- **Remote Keyboard Typing:** Type text directly into focused Android input fields via `adb shell input text`.
+- **Lens Flip Control:** Switch between front and rear cameras on the fly.
+
+### 7. Camera & CCTV Sentinel Lab
+- **Remote Camera Shutter:** Capture live photos from rear (ID 0) or front/selfie (ID 1) lenses via Termux:API (`termux-camera-photo`) or native Android camera intent and shutter keycodes. Automatically pulls photos to PC storage.
+- **Automated CCTV Sentinel Loop:** Configure continuous surveillance snapshot intervals (every 5s, 10s, 30s, 60s) with live HUD timestamping, battery/thermal gauges, and auto-refresh.
+- **Hardware & Cool Tools Deck:**
+  - 🔦 Camera Torch (Flashlight) control for night surveillance.
+  - 🌙 Low-Power 24/7 CCTV Mode (dims screen to 5% and enables keep-awake to prevent overheating).
+  - 📳 Remote haptic vibration pulse.
+  - 🗣️ Voice text-to-speech (TTS) speaker broadcast alerts.
+  - 📱 Remote screen wake and sleep commands.
+  - 🌐 Live IP Webcam / RTSP stream embed viewer.
+
+### 7. Screen Capture & Media Studio
 - Instant high-resolution screenshots pulled directly to the local captures repository.
 - Non-blocking screen recordings for 1–180 seconds with background execution.
 - Captures gallery with live previews, download links, and deletion tools.
 
-### 7. Diagnostics & Logcat Stream
+### 8. Diagnostics & Logcat Stream
 - Automated system health check verifying ADB availability, daemon state, device authorization, and round-trip latency.
 - Color-coded Logcat reader with priority level filtering (Verbose, Debug, Info, Warning, Error, Fatal), tag search, and buffer clearing.
 - Private LAN IPv4 TCP probe tool.
 
-### 8. Automation & Command Presets
+### 9. Interactive Linux Terminal (Termux Environment)
+- **Full Shell Interactivity:** Execute Linux shell commands over ADB (`ls`, `ps`, `df`, `cat`, `uname`, `grep`, `awk`, pipelines `|`, redirects `>`).
+- **Working Directory (CWD) Tracking:** Directory navigation via `cd` is tracked across subsequent commands.
+- **Command History:** Cycle through command history with `↑` and `↓` arrow keys just like Termux / bash.
+- **Quick Command Deck:** One-click shortcuts for common diagnostic and Linux utility commands.
+- **Log Export & Clean Buffer:** Clear screen (`Ctrl+L`) and export full session logs.
+
+### 10. Automation & Command Presets
 - Reusable multi-step diagnostic workflows executed in the background without freezing the interface.
 - Allowlist of diagnostic command presets (Battery Dump, Memory, Uptime, Screen Resolution, Density, Wi-Fi Status, Installed Packages).
 - Export capabilities for Action History, Installed Package lists, and Diagnostic reports (CSV, JSON, TXT).

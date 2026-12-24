@@ -97,10 +97,18 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
           <span>File Manager</span>
         </button>
+        <button class="nav-item" data-page="page-remote">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><circle cx="12" cy="14" r="2"></circle><line x1="12" y1="6" x2="12.01" y2="6"></line></svg>
+          <span>Remote Control</span>
+        </button>
       </div>
 
       <div class="nav-group">
         <div class="nav-label">DIAGNOSTICS & MEDIA</div>
+        <button class="nav-item" data-page="page-cctv">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+          <span>Camera &amp; CCTV Lab</span>
+        </button>
         <button class="nav-item" data-page="page-capture">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
           <span>Screen Capture</span>
@@ -117,6 +125,10 @@
 
       <div class="nav-group">
         <div class="nav-label">AUTOMATION & OPS</div>
+        <button class="nav-item" data-page="page-terminal">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
+          <span>Linux Terminal (Termux)</span>
+        </button>
         <button class="nav-item" data-page="page-console">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 7 4 4 20 4 20 7"></polyline><line x1="9" y1="20" x2="15" y2="20"></line><line x1="12" y1="4" x2="12" y2="20"></line></svg>
           <span>Command Presets</span>
@@ -623,6 +635,429 @@
       </section>
 
 
+      <!-- ================= PAGE: DEVICE REMOTE CONTROL (LIVE MIRROR) ================= -->
+      <section id="page-remote" class="page-container">
+        <div class="page-header">
+          <div>
+            <h2>Device Remote Control &amp; Screen Mirror</h2>
+            <div class="muted small-text">Interactive real-time display mirroring with direct click-to-tap, drag-to-swipe, Android hardware keys, and continuous screen updates.</div>
+          </div>
+          <div class="page-actions">
+            <button class="btn btn-secondary" onclick="manualRefreshRemoteFrame()" title="Refresh screen frame now">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+              Refresh Frame
+            </button>
+            <button class="btn btn-primary" id="toggleMirrorStreamBtn" onclick="toggleRemoteStream()">
+              <span class="rec-dot"></span>
+              <span id="mirrorStreamBtnText">Stream Active</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Stream Configuration Bar -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="remote-stream-status">
+              <span class="term-badge green" id="remoteStatusBadge"><span class="pulse-dot"></span> LIVE MIRROR</span>
+              <span class="term-badge blue" id="remoteFpsBadge">FPS: ~2.5</span>
+              <span class="term-badge purple" id="remoteLatencyBadge">LATENCY: --ms</span>
+              <span class="badge" id="remoteResBadge">RESOLUTION: 1080x2400</span>
+            </div>
+            <div class="remote-stream-controls">
+              <label class="small-text muted">Update Frequency:</label>
+              <select id="remoteRefreshRate" class="form-input" style="width: auto; padding: 2px 8px; font-size: 11px;" onchange="changeRemoteStreamSpeed()">
+                <option value="turbo" selected>Turbo (Fast ~3-4 FPS)</option>
+                <option value="normal">Normal (Balanced ~1-2 FPS)</option>
+                <option value="eco">Eco (Low Data ~0.5 FPS)</option>
+                <option value="manual">Manual (On-Demand Only)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="remote-workstation-grid">
+          <!-- Left Column: Interactive Phone Display Frame -->
+          <div class="phone-mirror-container">
+            <div class="phone-bezel">
+              <div class="phone-speaker-earpiece"></div>
+              <div class="phone-screen-viewport" id="remoteViewport">
+                <img id="remoteScreenImg" class="remote-screen-img" alt="Android Screen Mirror" draggable="false">
+                <div id="remoteScreenPlaceholder" class="remote-placeholder">
+                  <div class="spinner-ring" style="width: 36px; height: 36px; border-width: 3px;"></div>
+                  <div class="muted small-text" style="margin-top: 12px;">Loading live device screen…</div>
+                </div>
+                <!-- Interactive Touch Ripple -->
+                <div id="touchRipple" class="touch-ripple"></div>
+              </div>
+              
+              <!-- On-Screen Android Navigation Bar -->
+              <div class="phone-nav-bar">
+                <button class="phone-nav-btn" onclick="sendRemoteKey(4)" title="Back (Key 4)">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                </button>
+                <button class="phone-nav-btn" onclick="sendRemoteKey(3)" title="Home (Key 3)">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"></circle></svg>
+                </button>
+                <button class="phone-nav-btn" onclick="sendRemoteKey(187)" title="Recents / App Switcher (Key 187)">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Control Deck & Actions -->
+          <div class="remote-controls-deck">
+            <!-- Hardware Key Controls -->
+            <div class="panel">
+              <div class="panel-header">
+                <h3>Hardware Keys &amp; Navigation</h3>
+                <span class="badge blue">adb shell input</span>
+              </div>
+              <div class="panel-body">
+                <div class="remote-keys-grid">
+                  <button class="btn btn-secondary" onclick="sendRemoteKey(4)" title="Back Key (4)">◀ Back</button>
+                  <button class="btn btn-secondary" onclick="sendRemoteKey(3)" title="Home Key (3)">⌂ Home</button>
+                  <button class="btn btn-secondary" onclick="sendRemoteKey(187)" title="App Switcher (187)">▢ Recents</button>
+                  <button class="btn btn-secondary" onclick="sendRemoteKey(26)" title="Power / Lock (26)">⚡ Power</button>
+                  <button class="btn btn-secondary" onclick="sendRemoteKey(24)" title="Volume Up (24)">🔊 Vol +</button>
+                  <button class="btn btn-secondary" onclick="sendRemoteKey(25)" title="Volume Down (25)">🔉 Vol -</button>
+                  <button class="btn btn-secondary" onclick="sendRemoteKey(66)" title="Enter (66)">↵ Enter</button>
+                  <button class="btn btn-secondary" onclick="sendRemoteKey(67)" title="Backspace (67)">⌫ Backspace</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Scroll & Gesture Navigation -->
+            <div class="panel margin-top">
+              <div class="panel-header">
+                <h3>Scroll &amp; Gestures (Mouse Wheel &amp; Touch)</h3>
+                <span class="badge green">Scroll Enabled</span>
+              </div>
+              <div class="panel-body">
+                <div class="remote-scroll-grid">
+                  <button class="btn btn-secondary" onclick="remoteScroll('up')" title="Scroll Page Up (Swipe Down)">
+                    ▲ Scroll Up
+                  </button>
+                  <button class="btn btn-secondary" onclick="remoteScroll('down')" title="Scroll Page Down (Swipe Up)">
+                    ▼ Scroll Down
+                  </button>
+                  <button class="btn btn-secondary" onclick="remoteScroll('left')" title="Swipe Screen Left">
+                    ◀ Swipe Left
+                  </button>
+                  <button class="btn btn-secondary" onclick="remoteScroll('right')" title="Swipe Screen Right">
+                    ▶ Swipe Right
+                  </button>
+                  <button class="btn btn-secondary" onclick="remoteScroll('top')" title="Jump / Scroll to Top">
+                    ⏫ Page Top
+                  </button>
+                  <button class="btn btn-secondary" onclick="remoteScroll('bottom')" title="Jump / Scroll to Bottom">
+                    ⏬ Page Bottom
+                  </button>
+                </div>
+                <div class="input-hint margin-top" style="margin-top: 8px;">
+                  💡 <strong>Direct Scrolling:</strong> You can also spin your <strong>Mouse Wheel</strong> or swipe your trackpad directly on the phone screen to scroll smoothly! Click and drag to swipe anywhere.
+                </div>
+              </div>
+            </div>
+
+            <!-- Camera & Shutter Control -->
+            <div class="panel margin-top">
+              <div class="panel-header">
+                <h3>Camera Remote Controls</h3>
+                <span class="badge purple">Camera</span>
+              </div>
+              <div class="panel-body">
+                <div class="remote-keys-grid">
+                  <button class="btn btn-secondary" onclick="openCameraApp('0')" title="Launch Camera App (Rear)">📷 Open Rear Cam</button>
+                  <button class="btn btn-secondary" onclick="openCameraApp('1')" title="Launch Camera App (Front)">🤳 Open Front Cam</button>
+                  <button class="btn btn-primary" onclick="flipCameraLensAction()" title="Switch Front/Rear Camera Lens Immediately">🔄 Flip Lens (Front/Rear)</button>
+                  <button class="btn btn-secondary" onclick="sendRemoteKey(27)" title="Camera Shutter Key (27)">📸 Shutter Click</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Direct Text Input (Keyboard Simulation) -->
+            <div class="panel margin-top">
+              <div class="panel-header">
+                <h3>Send Text Input (Keyboard)</h3>
+                <span class="badge purple">input text</span>
+              </div>
+              <div class="panel-body">
+                <div class="form-group">
+                  <label class="input-label">Type text to send to focused input field on phone:</label>
+                  <div class="input-group">
+                    <input type="text" id="remoteTextInput" class="form-input" placeholder="e.g. Hello from NIGHTWIRE workstation!" onkeydown="if(event.key==='Enter') sendRemoteTextInput()">
+                    <button class="btn btn-primary" onclick="sendRemoteTextInput()">Type on Phone</button>
+                  </div>
+                  <div class="input-hint">Simulates hardware keyboard typing via official ADB shell input.</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Touch Coordinates & Gestures Helper -->
+            <div class="panel margin-top">
+              <div class="panel-header">
+                <h3>Coordinate Tap &amp; Swipe Tools</h3>
+                <span class="badge amber">Custom Gestures</span>
+              </div>
+              <div class="panel-body">
+                <div class="form-row">
+                  <div class="form-group flex-1">
+                    <label class="input-label">Tap X:</label>
+                    <input type="number" id="manualTapX" class="form-input" placeholder="540">
+                  </div>
+                  <div class="form-group flex-1">
+                    <label class="input-label">Tap Y:</label>
+                    <input type="number" id="manualTapY" class="form-input" placeholder="1200">
+                  </div>
+                  <div class="form-group align-end">
+                    <button class="btn btn-secondary" onclick="submitManualTap()">Execute Tap</button>
+                  </div>
+                </div>
+                <div class="input-hint">Tip: Click anywhere on the phone display on the left to tap, or click and drag to swipe.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE: CAMERA & CCTV SENTINEL STUDIO ================= -->
+      <section id="page-cctv" class="page-container">
+        <div class="page-header">
+          <div>
+            <h2>Camera &amp; CCTV Sentinel Lab</h2>
+            <div class="muted small-text">Remote Android camera shutter, automated CCTV surveillance sentinel, device flashlight, audio alerts, and hardware controls.</div>
+          </div>
+          <div class="page-actions">
+            <button class="btn btn-secondary" onclick="navigateTo('page-capture')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path></svg>
+              View Captures Gallery
+            </button>
+          </div>
+        </div>
+
+        <div class="grid-2col">
+          <!-- Left Column: CCTV Monitor & Shutter -->
+          <div class="cctv-main-panel">
+            <div class="panel">
+              <div class="panel-header">
+                <div class="cctv-header-title">
+                  <span class="rec-dot live-blink"></span>
+                  <span>CCTV CAMERA MONITOR</span>
+                  <span class="badge blue" id="cctvCamIdBadge">CAMERA 0 (BACK)</span>
+                  <span class="badge green" id="cctvSentinelStatus">STANDBY</span>
+                </div>
+                <div class="cctv-hud-telemetry" id="cctvTelemetryBadge">
+                  <span>⚡ Telemetry: Ready</span>
+                </div>
+              </div>
+
+              <!-- Viewport Display -->
+              <div class="cctv-viewport" id="cctvViewport">
+                <div class="cctv-hud-overlay">
+                  <div class="hud-top-left">
+                    <span class="hud-tag">NIGHTWIRE CCTV</span>
+                    <span class="hud-tag cam" id="cctvHudCamTag">CAM 01 · REAR</span>
+                  </div>
+                  <div class="hud-top-right" id="cctvHudTimestamp">
+                    --:--:--
+                  </div>
+                  <div class="hud-bottom-left" id="cctvHudThermal">
+                    TEMP: --°C · BATT: --%
+                  </div>
+                  <div class="hud-bottom-right">
+                    SECURE ADB LINK
+                  </div>
+                </div>
+                
+                <img id="cctvLiveImage" class="cctv-stream-img hidden" alt="CCTV Camera Capture">
+                <iframe id="cctvStreamFrame" class="cctv-stream-iframe hidden" frameborder="0"></iframe>
+
+                <div id="cctvPlaceholder" class="cctv-placeholder">
+                  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                  <div class="cctv-placeholder-title">Camera Feed Standby</div>
+                  <div class="muted small-text">Click "Snap Camera Photo" or start the "Automated CCTV Sentinel" to capture surveillance photos.</div>
+                </div>
+              </div>
+
+              <!-- Camera Trigger Bar -->
+              <div class="panel-body">
+                <div class="form-row align-center">
+                  <div class="form-group flex-1">
+                    <label class="input-label">Select Lens:</label>
+                    <select id="cctvCameraId" class="form-input" onchange="updateCctvLensSelection()">
+                      <option value="0" selected>Rear / Main Camera (ID 0)</option>
+                      <option value="1">Front / Selfie Camera (ID 1)</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group flex-1">
+                    <label class="input-label">Capture Mode:</label>
+                    <select id="cctvCaptureMethod" class="form-input">
+                      <option value="auto" selected>Auto (Termux:API / Camera Shutter)</option>
+                      <option value="shutter">Android Camera Shutter</option>
+                      <option value="termux">Termux:API (Direct Headless)</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group align-end" style="display: flex; gap: 8px;">
+                    <button class="btn btn-primary btn-lg" id="snapPhotoBtn" onclick="triggerCameraSnap()">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                      Snap Camera Photo
+                    </button>
+                    <button class="btn btn-secondary btn-lg" onclick="cctvFlipLensNow()" title="Switch Front/Rear Camera Lens Immediately">
+                      🔄 Flip Lens
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- CCTV Sentinel Automated Interval -->
+            <div class="panel margin-top">
+              <div class="panel-header">
+                <h3>Automated Sentinel Loop (Periodic Surveillance Snaps)</h3>
+                <span class="badge amber">Continuous Loop</span>
+              </div>
+              <div class="panel-body">
+                <p class="muted">Runs an automated cycle taking camera photos at a specified interval, saving each image with timestamps and updating the live workstation viewport.</p>
+                <div class="form-row align-center">
+                  <div class="form-group flex-1">
+                    <label class="input-label">Capture Interval:</label>
+                    <select id="cctvIntervalSelect" class="form-input">
+                      <option value="5">Every 5 seconds</option>
+                      <option value="10" selected>Every 10 seconds</option>
+                      <option value="30">Every 30 seconds</option>
+                      <option value="60">Every 1 minute</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group align-end">
+                    <button class="btn btn-danger" id="startSentinelBtn" onclick="toggleSentinelLoop()">
+                      <span class="rec-dot"></span>
+                      <span id="startSentinelBtnText">Start CCTV Sentinel</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Hardware Controls & Cool Tools Deck -->
+          <div class="cctv-side-panel">
+            <!-- Hardware Quick Tools Deck -->
+            <div class="panel">
+              <div class="panel-header">
+                <h3>Hardware Controls &amp; Cool Tools</h3>
+                <span class="badge purple">ADB Hardware</span>
+              </div>
+              <div class="panel-body">
+                <!-- Flashlight Torch Toggle -->
+                <div class="tool-deck-card">
+                  <div class="tool-deck-info">
+                    <div class="tool-deck-title">🔦 Camera Torch (Flashlight)</div>
+                    <div class="tool-deck-sub">Illuminate room for dark / night surveillance</div>
+                  </div>
+                  <div class="tool-deck-action">
+                    <button class="btn btn-secondary btn-sm" id="torchToggleBtn" onclick="toggleTorch()">Toggle Torch</button>
+                  </div>
+                </div>
+
+                <!-- CCTV Low-Power Mode (Keep Awake & Dim) -->
+                <div class="tool-deck-card margin-top-sm">
+                  <div class="tool-deck-info">
+                    <div class="tool-deck-title">🌙 24/7 CCTV Power Mode</div>
+                    <div class="tool-deck-sub">Keeps phone awake, dims screen to 5% to prevent heat</div>
+                  </div>
+                  <div class="tool-deck-action">
+                    <button class="btn btn-secondary btn-sm" id="cctvPowerModeBtn" onclick="toggleCctvPowerMode()">Enable Low Heat</button>
+                  </div>
+                </div>
+
+                <!-- Screen Wake / Sleep -->
+                <div class="tool-deck-card margin-top-sm">
+                  <div class="tool-deck-info">
+                    <div class="tool-deck-title">📱 Screen Power (Wake / Sleep)</div>
+                    <div class="tool-deck-sub">Remotely wake or sleep device screen</div>
+                  </div>
+                  <div class="tool-deck-action button-group-sm">
+                    <button class="btn btn-secondary btn-sm" onclick="sendScreenAction('wake')">Wake</button>
+                    <button class="btn btn-secondary btn-sm" onclick="sendScreenAction('sleep')">Sleep</button>
+                  </div>
+                </div>
+
+                <!-- Haptic Pulse Vibrator -->
+                <div class="tool-deck-card margin-top-sm">
+                  <div class="tool-deck-info">
+                    <div class="tool-deck-title">📳 Haptic Buzzer / Vibrate</div>
+                    <div class="tool-deck-sub">Trigger physical vibration alert on phone</div>
+                  </div>
+                  <div class="tool-deck-action button-group-sm">
+                    <button class="btn btn-secondary btn-sm" onclick="triggerVibrate(300)">300ms</button>
+                    <button class="btn btn-secondary btn-sm" onclick="triggerVibrate(800)">800ms</button>
+                    <button class="btn btn-primary btn-sm" onclick="triggerVibrate(1500)">1.5s Alert</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Voice TTS & Alarm Speaker Broadcast -->
+            <div class="panel margin-top">
+              <div class="panel-header">
+                <h3>Speaker Audio Broadcast &amp; Alerts</h3>
+                <span class="badge blue">Speaker</span>
+              </div>
+              <div class="panel-body">
+                <div class="form-group">
+                  <label class="input-label">Spoken Voice Announcement (Text-to-Speech):</label>
+                  <div class="input-group">
+                    <input type="text" id="ttsInput" class="form-input" placeholder="e.g. Security alert: Motion detected by CCTV camera!" value="Security alert: Motion detected by CCTV camera!">
+                    <button class="btn btn-primary" onclick="triggerTtsBroadcast()">📢 Speak on Phone</button>
+                  </div>
+                  <div class="input-hint">Synthesizes and broadcasts clear spoken voice announcements directly over the phone loudspeaker.</div>
+                </div>
+
+                <div class="form-group margin-top">
+                  <label class="input-label">Loud Security Sirens &amp; Chimes:</label>
+                  <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                    <button class="btn btn-danger" onclick="triggerSoundAlert('alarm')">
+                      🚨 Loud Alarm Siren
+                    </button>
+                    <button class="btn btn-secondary" onclick="triggerSoundAlert('chime')">
+                      🔔 Notification Chime
+                    </button>
+                    <button class="btn btn-secondary" onclick="triggerStopAudio()" title="Stop and silence active speaker audio">
+                      🔕 Silence Speaker
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- IP Webcam Live Stream Integration -->
+            <div class="panel margin-top">
+              <div class="panel-header">
+                <h3>Live IP Webcam Feed (Stream Viewer)</h3>
+                <span class="badge green">RTSP / HTTP</span>
+              </div>
+              <div class="panel-body">
+                <p class="muted">If you are running the popular <code>IP Webcam</code> or RTSP streaming app on the phone, view the continuous 30fps live video feed right here:</p>
+                <div class="form-group">
+                  <label class="input-label">Stream Port (default 8080):</label>
+                  <div class="input-group">
+                    <input type="number" id="ipWebcamPort" class="form-input" value="8080">
+                    <button class="btn btn-secondary" onclick="connectIpWebcam()">Embed Stream</button>
+                    <button class="btn btn-secondary" onclick="stopIpWebcam()">Detach</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
       <!-- ================= PAGE 6: SCREEN CAPTURE & RECORDING ================= -->
       <section id="page-capture" class="page-container">
         <div class="page-header">
@@ -793,6 +1228,92 @@
           <div class="panel-body no-padding">
             <div id="logcatTerminal" class="logcat-terminal">
               <div class="logcat-empty">Click "Read Buffer" to stream latest Android logcat entries.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- ================= PAGE: INTERACTIVE LINUX TERMINAL (TERMUX) ================= -->
+      <section id="page-terminal" class="page-container">
+        <div class="page-header">
+          <div>
+            <h2>Android Linux Terminal</h2>
+            <div class="muted small-text">Interactive shell environment with Termux compatibility, command history, and working directory tracking.</div>
+          </div>
+          <div class="page-actions">
+            <button class="btn btn-secondary" onclick="exportTerminalSession()" title="Export terminal log to text file">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+              Export Log
+            </button>
+            <button class="btn btn-secondary" onclick="clearTerminalScreen()" title="Clear terminal screen (Ctrl+L)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+              Clear Screen
+            </button>
+            <button class="btn btn-secondary" onclick="resetTerminalCwd()" title="Reset working directory to /sdcard">
+              Reset CWD (/sdcard)
+            </button>
+          </div>
+        </div>
+
+        <!-- Terminal Quick Action Bar -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="term-status-row">
+              <span class="term-badge green"><span class="pulse-dot"></span> SHELL ACTIVE</span>
+              <span class="term-badge blue" id="termDevicePill">TARGET: None</span>
+              <span class="term-badge purple" id="termCwdPill">CWD: /sdcard</span>
+            </div>
+            <div class="term-hints">
+              <span class="kbd-hint"><span>↑</span> <span>↓</span> History</span>
+              <span class="kbd-hint"><span>Enter</span> Run</span>
+              <span class="kbd-hint"><span>Ctrl</span>+<span>L</span> Clear</span>
+            </div>
+          </div>
+          <div class="panel-body no-padding">
+            <div class="term-quick-btns">
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('ls -la')">ls -la</button>
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('pwd')">pwd</button>
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('whoami')">whoami</button>
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('id')">id</button>
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('uname -a')">uname -a</button>
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('df -h')">df -h</button>
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('top -n 1')">top -n 1</button>
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('ps -A')">ps -A</button>
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('cat /proc/cpuinfo')">cpuinfo</button>
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('ip a')">ip a</button>
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('uptime')">uptime</button>
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('pm list packages -3')">user packages</button>
+              <button class="term-quick-btn" onclick="sendQuickTermCmd('which termux-camera-photo')">check termux</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Terminal Emulator Box -->
+        <div class="terminal-emulator-container">
+          <div class="terminal-header-bar">
+            <div class="term-window-dots">
+              <span class="dot red"></span>
+              <span class="dot yellow"></span>
+              <span class="dot green"></span>
+            </div>
+            <div class="term-window-title" id="termWindowTitle">shell@android · /sdcard</div>
+            <div class="term-window-actions">
+              <button class="term-mini-btn" onclick="copyTerminalText()" title="Copy entire terminal text">Copy Text</button>
+            </div>
+          </div>
+          <div class="terminal-screen" id="termScreen" onclick="focusTerminalInput()">
+            <div class="term-welcome-msg">
+              <div>================================================================</div>
+              <div>  NIGHTWIRE OMEGA — Linux Shell &amp; Termux Terminal Environment</div>
+              <div>  Official Android mksh / toybox shell over authorized ADB</div>
+              <div>  Supports Linux pipes (|), redirection (&gt;), flags, and directory navigation</div>
+              <div>================================================================</div>
+            </div>
+            <div id="termHistoryLines"></div>
+            <div class="term-active-prompt-row">
+              <span class="term-prompt-label" id="termPromptLabel">shell@android:/sdcard $</span>
+              <input type="text" id="termInput" class="term-input-field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Type Linux / Termux command here…">
             </div>
           </div>
         </div>

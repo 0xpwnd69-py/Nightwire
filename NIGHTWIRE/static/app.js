@@ -21,7 +21,20 @@ const State = {
   installedPackages: [],
   currentAppFilter: 'user',
   currentFilePath: '/sdcard/Download',
-  unreadsCount: 0
+  unreadsCount: 0,
+  terminalHistory: [],
+  terminalHistoryIndex: -1,
+  terminalCwd: '/sdcard',
+  terminalActiveUser: 'shell',
+  cctvSentinelTimer: null,
+  torchActive: false,
+  cctvPowerModeActive: false,
+  remoteStreamActive: false,
+  remoteStreamTimer: null,
+  remoteDeviceWidth: 1080,
+  remoteDeviceHeight: 2400,
+  remoteSpeedDelay: 80,
+  remoteSwipeStart: null
 };
 
 // ================= API TRANSPORT =================
@@ -176,6 +189,8 @@ function navigateTo(pageId) {
     btn.classList.toggle('active', btn.dataset.page === pageId);
   });
 
+  if (pageId !== 'page-remote') pauseRemoteStream();
+
   // Lazy load specific data on page activation
   if (pageId === 'page-apps') loadPackages();
   else if (pageId === 'page-files') loadDirectory(State.currentFilePath);
@@ -185,6 +200,9 @@ function navigateTo(pageId) {
   else if (pageId === 'page-automation') { loadTaskDefinitions(); loadActiveTasks(); loadTaskRuns(); }
   else if (pageId === 'page-settings') { loadSettingsForm(); loadSystemHealth(); }
   else if (pageId === 'page-explorer') refreshDetailedInfo();
+  else if (pageId === 'page-terminal') focusTerminalInput();
+  else if (pageId === 'page-cctv') initCctvPage();
+  else if (pageId === 'page-remote') startRemoteMirror();
 }
 
 // ================= MODAL HELPERS =================
@@ -214,6 +232,8 @@ document.addEventListener('DOMContentLoaded', () => {
   setupNavigation();
   setupKeyboardShortcuts();
   setupDeviceSelector();
+  initTerminal();
+  initRemoteControl();
   
   // Initial sync
   refreshFullStatus();
@@ -359,6 +379,10 @@ async function refreshFullStatus(updateConsole = false) {
     document.getElementById('overviewBattery').textContent = '—';
     document.getElementById('overviewAndroid').textContent = '—';
   }
+
+  // Sync CCTV and Terminal overlays
+  syncCctvTelemetry(j.info);
+  updateTerminalPrompt();
 
   // Render Overview Tables
   renderOverviewDevices(devices);
@@ -1400,3 +1424,938 @@ function esc(str) {
     "'": '&#39;'
   }[c]));
 }
+
+// ================= INTERACTIVE TERMINAL (TERMUX) =================
+function initTerminal() {
+  const input = document.getElementById('termInput');
+  if (!input) return;
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitTerminalCommand();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      navigateTerminalHistory(-1);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      navigateTerminalHistory(1);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
+      e.preventDefault();
+      clearTerminalScreen();
+    }
+  });
+
+  updateTerminalPrompt();
+}
+
+function updateTerminalPrompt() {
+  const promptLabel = document.getElementById('termPromptLabel');
+  const cwdPill = document.getElementById('termCwdPill');
+  const devPill = document.getElementById('termDevicePill');
+  const winTitle = document.getElementById('termWindowTitle');
+
+  const user = State.terminalActiveUser || 'shell';
+  const cwd = State.terminalCwd || '/sdcard';
+  const target = State.activeSerial || 'None';
+
+  if (promptLabel) promptLabel.textContent = `${user}@android:${cwd} $`;
+  if (cwdPill) cwdPill.textContent = `CWD: ${cwd}`;
+  if (devPill) devPill.textContent = `TARGET: ${target}`;
+  if (winTitle) winTitle.textContent = `${user}@android · ${cwd}`;
+}
+
+function focusTerminalInput() {
+  const input = document.getElementById('termInput');
+  if (input) input.focus();
+  updateTerminalPrompt();
+}
+
+async function submitTerminalCommand() {
+  const input = document.getElementById('termInput');
+  if (!input) return;
+  const cmd = input.value.trim();
+  if (!cmd) return;
+
+  // Add to history
+  State.terminalHistory.push(cmd);
+  State.terminalHistoryIndex = State.terminalHistory.length;
+  input.value = '';
+
+  await executeTerminalCmd(cmd);
+}
+
+function sendQuickTermCmd(cmd) {
+  const input = document.getElementById('termInput');
+  if (input) {
+    input.value = cmd;
+    submitTerminalCommand();
+  }
+}
+
+async function executeTerminalCmd(cmd) {
+  const historyLines = document.getElementById('termHistoryLines');
+  const user = State.terminalActiveUser || 'shell';
+  const cwd = State.terminalCwd || '/sdcard';
+  const timeStr = new Date().toLocaleTimeString();
+
+  // Create entry in terminal history
+  const entry = document.createElement('div');
+  entry.className = 'term-entry';
+  entry.innerHTML = `
+    <div class="term-cmd-line">
+      <span class="term-prompt-prefix">${esc(user)}@android:${esc(cwd)} $</span>
+      <span class="term-cmd-text">${esc(cmd)}</span>
+      <span class="term-meta-tag">${timeStr} · Running…</span>
+    </div>
+    <div class="term-output-box"><span class="spinner-ring" style="width: 10px; height: 10px; border-width: 1.5px; display: inline-block;"></span> Executing…</div>
+  `;
+  historyLines.appendChild(entry);
+  scrollTerminalToBottom();
+
+  const res = await api('/api/terminal/exec', {
+    serial: State.activeSerial,
+    command: cmd,
+    cwd: State.terminalCwd
+  });
+
+  const outBox = entry.querySelector('.term-output-box');
+  const metaTag = entry.querySelector('.term-meta-tag');
+
+  if (res.ok) {
+    const isSuccess = res.returncode === 0;
+    outBox.className = `term-output-box ${isSuccess ? 'success' : 'error'}`;
+    const outputText = res.stdout || res.stderr || (isSuccess ? '(Command completed with no output)' : `(Exited with code ${res.returncode})`);
+    outBox.textContent = outputText;
+    metaTag.textContent = `${timeStr} · ${res.duration_ms}ms · exit ${res.returncode}`;
+
+    if (res.cwd) {
+      State.terminalCwd = res.cwd;
+      updateTerminalPrompt();
+    }
+  } else {
+    outBox.className = 'term-output-box error';
+    outBox.textContent = res.stderr || res.error || 'Execution failed';
+    metaTag.textContent = `${timeStr} · failed`;
+  }
+
+  scrollTerminalToBottom();
+  focusTerminalInput();
+}
+
+function navigateTerminalHistory(direction) {
+  if (State.terminalHistory.length === 0) return;
+  const input = document.getElementById('termInput');
+  if (!input) return;
+
+  State.terminalHistoryIndex += direction;
+  if (State.terminalHistoryIndex < 0) {
+    State.terminalHistoryIndex = 0;
+  } else if (State.terminalHistoryIndex >= State.terminalHistory.length) {
+    State.terminalHistoryIndex = State.terminalHistory.length;
+    input.value = '';
+    return;
+  }
+
+  input.value = State.terminalHistory[State.terminalHistoryIndex] || '';
+  setTimeout(() => {
+    input.selectionStart = input.selectionEnd = input.value.length;
+  }, 0);
+}
+
+function scrollTerminalToBottom() {
+  const screen = document.getElementById('termScreen');
+  if (screen) {
+    screen.scrollTop = screen.scrollHeight;
+  }
+}
+
+function clearTerminalScreen() {
+  const historyLines = document.getElementById('termHistoryLines');
+  if (historyLines) {
+    historyLines.innerHTML = '';
+  }
+  showToast('Terminal Cleared', 'Screen buffer emptied.', 'info');
+  focusTerminalInput();
+}
+
+function resetTerminalCwd() {
+  State.terminalCwd = '/sdcard';
+  updateTerminalPrompt();
+  showToast('CWD Reset', 'Working directory reset to /sdcard', 'info');
+}
+
+function copyTerminalText() {
+  const screen = document.getElementById('termScreen');
+  if (!screen) return;
+  const text = screen.innerText;
+  navigator.clipboard.writeText(text).then(() => {
+    showToast('Copied', 'Terminal text copied to clipboard.', 'success');
+  }).catch(() => {
+    showToast('Copy Failed', 'Clipboard access denied', 'warning');
+  });
+}
+
+function exportTerminalSession() {
+  const screen = document.getElementById('termScreen');
+  if (!screen) return;
+  const text = screen.innerText;
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `terminal_session_${Date.now()}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('Exported', 'Saved terminal session log.', 'success');
+}
+
+// ================= CAMERA & CCTV SENTINEL STUDIO =================
+function initCctvPage() {
+  updateCctvHudClock();
+  updateCctvLensSelection();
+  syncCctvTelemetry();
+}
+
+function updateCctvHudClock() {
+  const el = document.getElementById('cctvHudTimestamp');
+  if (el) {
+    el.textContent = new Date().toISOString().replace('T', ' ').substring(0, 19) + ' UTC';
+  }
+}
+
+async function updateCctvLensSelection() {
+  const select = document.getElementById('cctvCameraId');
+  const badge = document.getElementById('cctvCamIdBadge');
+  const hudTag = document.getElementById('cctvHudCamTag');
+  if (!select) return;
+
+  const val = select.value;
+  const isFront = val === '1';
+  const name = isFront ? 'CAMERA 1 (FRONT)' : 'CAMERA 0 (BACK)';
+  const hudName = isFront ? 'CAM 02 · FRONT' : 'CAM 01 · REAR';
+
+  if (badge) badge.textContent = name;
+  if (hudTag) hudTag.textContent = hudName;
+
+  showToast('Switching Lens', `Aligning camera lens to ${isFront ? 'Front' : 'Rear'}…`, 'info');
+  const res = await api('/api/camera/flip-lens', {
+    serial: State.activeSerial,
+    lens: isFront ? 'front' : 'rear'
+  });
+  if (res.ok) {
+    showToast('Lens Ready', res.result?.message || name, 'success');
+  }
+}
+
+async function cctvFlipLensNow() {
+  const select = document.getElementById('cctvCameraId');
+  const currentVal = select ? select.value : '0';
+  const newVal = currentVal === '1' ? '0' : '1';
+  if (select) select.value = newVal;
+  await updateCctvLensSelection();
+}
+
+function syncCctvTelemetry(info) {
+  const el = document.getElementById('cctvHudThermal');
+  const badge = document.getElementById('cctvTelemetryBadge');
+  
+  const battery = info?.battery;
+  const temp = battery?.temperature_c || '--';
+  const level = (battery?.percentage !== undefined && battery?.percentage !== null) ? battery.percentage : '--';
+  const status = battery?.status || 'Active';
+
+  if (el) {
+    el.textContent = `TEMP: ${temp} · BATT: ${level}% (${status})`;
+  }
+  if (badge) {
+    badge.innerHTML = `<span>⚡ Temp: ${temp} · Batt: ${level}%</span>`;
+  }
+}
+
+async function triggerCameraSnap() {
+  const snapBtn = document.getElementById('snapPhotoBtn');
+  if (snapBtn) snapBtn.disabled = true;
+
+  const camId = val('cctvCameraId') || '0';
+  const method = val('cctvCaptureMethod') || 'auto';
+
+  showToast('Snapping Camera…', `Triggering lens ${camId}…`, 'info');
+  updateCctvHudClock();
+
+  const res = await api('/api/camera/snap', {
+    serial: State.activeSerial,
+    camera_id: camId,
+    method: method
+  });
+
+  if (snapBtn) snapBtn.disabled = false;
+
+  if (res.ok && res.result) {
+    const item = res.result;
+    setConsoleOutput('Camera Photo', `Captured photo ${item.filename} via ${item.method}`, '', res, 'SUCCEEDED', res.duration_ms);
+    showToast('Photo Captured', item.filename, 'success');
+
+    // Display image in CCTV Viewport
+    const img = document.getElementById('cctvLiveImage');
+    const placeholder = document.getElementById('cctvPlaceholder');
+    const iframe = document.getElementById('cctvStreamFrame');
+
+    if (img && item.view_url) {
+      img.src = item.view_url + '?t=' + Date.now();
+      img.classList.remove('hidden');
+      if (placeholder) placeholder.classList.add('hidden');
+      if (iframe) iframe.classList.add('hidden');
+    }
+
+    updateCctvHudClock();
+    if (typeof loadCapturesList === 'function') loadCapturesList();
+  } else {
+    setConsoleOutput('Camera Snapshot', '', res.error, res, 'FAILED', res.duration_ms);
+    showToast('Capture Failed', res.error, 'error');
+  }
+}
+
+function toggleSentinelLoop() {
+  const statusBadge = document.getElementById('cctvSentinelStatus');
+  const btnText = document.getElementById('startSentinelBtnText');
+  const btn = document.getElementById('startSentinelBtn');
+
+  if (State.cctvSentinelTimer) {
+    // Stop loop
+    clearInterval(State.cctvSentinelTimer);
+    State.cctvSentinelTimer = null;
+    if (statusBadge) {
+      statusBadge.textContent = 'STANDBY';
+      statusBadge.className = 'badge green';
+    }
+    if (btnText) btnText.textContent = 'Start CCTV Sentinel';
+    if (btn) btn.className = 'btn btn-danger';
+    showToast('Sentinel Stopped', 'Surveillance loop stopped.', 'info');
+  } else {
+    // Start loop
+    const sec = parseInt(val('cctvIntervalSelect') || '10');
+    showToast('Sentinel Activated', `Capturing surveillance snapshot every ${sec}s…`, 'success');
+
+    if (statusBadge) {
+      statusBadge.textContent = `SENTINEL ACTIVE (${sec}s)`;
+      statusBadge.className = 'badge red';
+    }
+    if (btnText) btnText.textContent = 'Stop CCTV Sentinel';
+    if (btn) btn.className = 'btn btn-secondary';
+
+    // Trigger immediate first snap
+    triggerCameraSnap();
+
+    // Set recurring timer
+    State.cctvSentinelTimer = setInterval(() => {
+      triggerCameraSnap();
+    }, sec * 1000);
+  }
+}
+
+async function toggleTorch() {
+  const btn = document.getElementById('torchToggleBtn');
+  State.torchActive = !State.torchActive;
+  const stateStr = State.torchActive ? 'on' : 'off';
+
+  showToast('Torch Command', `Setting flashlight ${stateStr.toUpperCase()}…`, 'info');
+  const res = await api('/api/camera/torch', {
+    serial: State.activeSerial,
+    state: stateStr
+  });
+
+  if (res.ok) {
+    setConsoleOutput('Torch', `Flashlight turned ${stateStr}`, '', res, 'SUCCEEDED', res.duration_ms);
+    showToast('Torch ' + stateStr.toUpperCase(), res.result?.details || '', 'success');
+    if (btn) {
+      btn.textContent = State.torchActive ? 'Turn Torch OFF' : 'Turn Torch ON';
+      btn.className = State.torchActive ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+    }
+  } else {
+    State.torchActive = !State.torchActive; // revert
+    setConsoleOutput('Torch', '', res.error, res, 'FAILED', res.duration_ms);
+    showToast('Torch Failed', res.error, 'error');
+  }
+}
+
+async function toggleCctvPowerMode() {
+  const btn = document.getElementById('cctvPowerModeBtn');
+  State.cctvPowerModeActive = !State.cctvPowerModeActive;
+
+  showToast('CCTV Power Mode', State.cctvPowerModeActive ? 'Enabling low heat sentinel mode…' : 'Restoring normal screen…', 'info');
+  const res = await api('/api/camera/cctv-mode', {
+    serial: State.activeSerial,
+    enabled: State.cctvPowerModeActive
+  });
+
+  if (res.ok) {
+    showToast('Power Mode', res.result?.message || 'Updated', 'success');
+    setConsoleOutput('CCTV Power Mode', res.result?.message, '', res, 'SUCCEEDED', res.duration_ms);
+    if (btn) {
+      btn.textContent = State.cctvPowerModeActive ? 'Restore Normal Screen' : 'Enable Low Heat Mode';
+      btn.className = State.cctvPowerModeActive ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+    }
+  } else {
+    State.cctvPowerModeActive = !State.cctvPowerModeActive;
+    showToast('Power Mode Failed', res.error, 'error');
+  }
+}
+
+async function sendScreenAction(action) {
+  showToast('Screen Power', `Sending ${action.toUpperCase()}…`, 'info');
+  const res = await api('/api/camera/screen', {
+    serial: State.activeSerial,
+    action: action
+  });
+  if (res.ok) {
+    showToast('Screen ' + action.toUpperCase(), 'Command sent successfully', 'success');
+  } else {
+    showToast('Failed', res.error, 'error');
+  }
+}
+
+async function triggerVibrate(ms) {
+  showToast('Haptic Pulse', `Vibrating ${ms}ms…`, 'info');
+  const res = await api('/api/camera/vibrate', {
+    serial: State.activeSerial,
+    duration_ms: ms
+  });
+  if (res.ok) {
+    showToast('Vibrated', `Device vibrated for ${ms}ms`, 'success');
+  } else {
+    showToast('Failed', res.error, 'error');
+  }
+}
+
+async function triggerTtsBroadcast() {
+  const text = val('ttsInput');
+  if (!text) return;
+
+  showToast('Broadcasting Audio', text, 'info');
+  const res = await api('/api/camera/tts', {
+    serial: State.activeSerial,
+    text: text
+  });
+  if (res.ok) {
+    setConsoleOutput('Audio Broadcast', res.result?.message || text, '', res, 'SUCCEEDED', res.duration_ms);
+    showToast('Voice Alert Sent', text, 'success');
+  } else {
+    setConsoleOutput('Audio Broadcast', '', res.error, res, 'FAILED', res.duration_ms);
+    showToast('Broadcast Failed', res.error, 'error');
+  }
+}
+
+async function triggerSoundAlert(soundType) {
+  const label = soundType === 'alarm' ? 'Alarm Siren' : 'Notification Chime';
+  showToast('Playing Alert', `Broadcasting ${label} on phone speaker…`, 'info');
+  const res = await api('/api/camera/sound-alert', {
+    serial: State.activeSerial,
+    sound: soundType
+  });
+  if (res.ok) {
+    setConsoleOutput('Sound Alert', res.result?.message || label, '', res, 'SUCCEEDED', res.duration_ms);
+    showToast('Alert Playing', `${label} active on phone!`, 'success');
+  } else {
+    setConsoleOutput('Sound Alert', '', res.error, res, 'FAILED', res.duration_ms);
+    showToast('Failed to Play', res.error, 'error');
+  }
+}
+
+async function triggerStopAudio() {
+  showToast('Silencing', 'Stopping speaker audio on phone…', 'info');
+  const res = await api('/api/camera/stop-audio', {
+    serial: State.activeSerial
+  });
+  if (res.ok) {
+    setConsoleOutput('Audio Silenced', res.result?.message || 'Silenced', '', res, 'SUCCEEDED', res.duration_ms);
+    showToast('Silenced', 'Speaker audio stopped.', 'success');
+  } else {
+    showToast('Failed', res.error, 'error');
+  }
+}
+
+function connectIpWebcam() {
+  const port = val('ipWebcamPort') || '8080';
+  const ip = (document.getElementById('laptopIpValue')?.textContent) || '127.0.0.1';
+  const streamUrl = `http://${ip}:${port}/video`;
+  
+  const iframe = document.getElementById('cctvStreamFrame');
+  const img = document.getElementById('cctvLiveImage');
+  const placeholder = document.getElementById('cctvPlaceholder');
+
+  if (iframe) {
+    iframe.src = streamUrl;
+    iframe.classList.remove('hidden');
+    if (img) img.classList.add('hidden');
+    if (placeholder) placeholder.classList.add('hidden');
+    showToast('Stream Connected', `Streaming from ${streamUrl}`, 'success');
+  }
+}
+
+function stopIpWebcam() {
+  const iframe = document.getElementById('cctvStreamFrame');
+  const placeholder = document.getElementById('cctvPlaceholder');
+  if (iframe) {
+    iframe.src = '';
+    iframe.classList.add('hidden');
+    if (placeholder) placeholder.classList.remove('hidden');
+    showToast('Stream Detached', 'Stream viewer closed.', 'info');
+  }
+}
+
+// ================= DEVICE REMOTE CONTROL (LIVE MIRROR & TOUCH) =================
+function initRemoteControl() {
+  setupRemoteTouchListeners();
+}
+
+async function startRemoteMirror() {
+  State.remoteStreamActive = true;
+  updateRemoteStreamBtnUI();
+
+  // Fetch true device screen size
+  try {
+    const res = await api('/api/remote/screen/size', {}, 'GET');
+    if (res.ok && res.width && res.height) {
+      State.remoteDeviceWidth = res.width;
+      State.remoteDeviceHeight = res.height;
+      const resBadge = document.getElementById('remoteResBadge');
+      if (resBadge) resBadge.textContent = `RESOLUTION: ${res.width}x${res.height}`;
+    }
+  } catch (e) {
+    // default fallback
+  }
+
+  loadNextRemoteFrame();
+}
+
+function pauseRemoteStream() {
+  State.remoteStreamActive = false;
+  if (State.remoteStreamTimer) {
+    clearTimeout(State.remoteStreamTimer);
+    State.remoteStreamTimer = null;
+  }
+  updateRemoteStreamBtnUI();
+}
+
+function toggleRemoteStream() {
+  if (State.remoteStreamActive) {
+    pauseRemoteStream();
+    showToast('Mirror Paused', 'Screen frame stream paused.', 'info');
+  } else {
+    State.remoteStreamActive = true;
+    updateRemoteStreamBtnUI();
+    showToast('Mirror Resumed', 'Streaming screen frames…', 'success');
+    loadNextRemoteFrame();
+  }
+}
+
+function updateRemoteStreamBtnUI() {
+  const btn = document.getElementById('toggleMirrorStreamBtn');
+  const txt = document.getElementById('mirrorStreamBtnText');
+  const badge = document.getElementById('remoteStatusBadge');
+  if (btn && txt) {
+    if (State.remoteStreamActive) {
+      btn.className = 'btn btn-primary';
+      txt.textContent = 'Stream Active';
+      if (badge) {
+        badge.className = 'term-badge green';
+        badge.innerHTML = '<span class="pulse-dot"></span> LIVE MIRROR';
+      }
+    } else {
+      btn.className = 'btn btn-secondary';
+      txt.textContent = 'Stream Paused';
+      if (badge) {
+        badge.className = 'term-badge';
+        badge.innerHTML = 'STREAM PAUSED';
+      }
+    }
+  }
+}
+
+function changeRemoteStreamSpeed() {
+  const rate = val('remoteRefreshRate');
+  if (rate === 'turbo') State.remoteSpeedDelay = 50;
+  else if (rate === 'normal') State.remoteSpeedDelay = 350;
+  else if (rate === 'eco') State.remoteSpeedDelay = 1500;
+  else if (rate === 'manual') State.remoteSpeedDelay = -1;
+  showToast('Stream Rate', `Updated frequency: ${rate.toUpperCase()}`, 'info');
+}
+
+function manualRefreshRemoteFrame() {
+  loadNextRemoteFrame(true);
+}
+
+function loadNextRemoteFrame(force = false) {
+  if (!force && (!State.remoteStreamActive || State.activePage !== 'page-remote')) return;
+  if (!force && State.remoteSpeedDelay < 0) return;
+
+  const img = document.getElementById('remoteScreenImg');
+  const placeholder = document.getElementById('remoteScreenPlaceholder');
+  if (!img) return;
+
+  const serial = State.activeSerial || '';
+  const startTime = Date.now();
+  const url = `/api/remote/screen/frame?serial=${encodeURIComponent(serial)}&t=${startTime}`;
+
+  const nextImg = new Image();
+  nextImg.onload = () => {
+    const latency = Date.now() - startTime;
+    img.src = nextImg.src;
+    if (placeholder) placeholder.classList.add('hidden');
+
+    // Calculate FPS
+    if (State.remoteLastFrameTime > 0) {
+      const delta = (Date.now() - State.remoteLastFrameTime) / 1000;
+      if (delta > 0) {
+        const fps = (1 / delta).toFixed(1);
+        const fpsBadge = document.getElementById('remoteFpsBadge');
+        if (fpsBadge) fpsBadge.textContent = `FPS: ~${fps}`;
+      }
+    }
+    State.remoteLastFrameTime = Date.now();
+
+    const latencyBadge = document.getElementById('remoteLatencyBadge');
+    if (latencyBadge) latencyBadge.textContent = `LATENCY: ${latency}ms`;
+
+    // Schedule next frame
+    if (State.remoteStreamActive && State.activePage === 'page-remote' && State.remoteSpeedDelay >= 0) {
+      State.remoteStreamTimer = setTimeout(() => {
+        loadNextRemoteFrame();
+      }, State.remoteSpeedDelay);
+    }
+  };
+
+  nextImg.onerror = () => {
+    if (State.remoteStreamActive && State.activePage === 'page-remote' && State.remoteSpeedDelay >= 0) {
+      State.remoteStreamTimer = setTimeout(() => {
+        loadNextRemoteFrame();
+      }, 1000);
+    }
+  };
+
+  nextImg.src = url;
+}
+
+function setupRemoteTouchListeners() {
+  const viewport = document.getElementById('remoteViewport');
+  const img = document.getElementById('remoteScreenImg');
+  if (!viewport || !img) return;
+
+  let isMouseDown = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let dragStartTime = 0;
+
+  viewport.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); // Stop native browser drag of image
+    isMouseDown = true;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragStartTime = Date.now();
+  });
+
+  window.addEventListener('mouseup', async (e) => {
+    if (!isMouseDown) return;
+    isMouseDown = false;
+
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const duration = Math.max(100, Math.min(Date.now() - dragStartTime, 1500));
+
+    const rect = img.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const scaleX = (State.remoteDeviceWidth || 720) / rect.width;
+    const scaleY = (State.remoteDeviceHeight || 1608) / rect.height;
+
+    if (dist < 12) {
+      // Direct Touch Tap
+      const clickX = e.clientX - rect.left;
+      const clickY = e.clientY - rect.top;
+      if (clickX < 0 || clickX > rect.width || clickY < 0 || clickY > rect.height) return;
+
+      const tapX = Math.round(clickX * scaleX);
+      const tapY = Math.round(clickY * scaleY);
+
+      triggerTouchRipple(e.clientX - viewport.getBoundingClientRect().left, e.clientY - viewport.getBoundingClientRect().top);
+
+      await api('/api/remote/input/tap', {
+        serial: State.activeSerial,
+        x: tapX,
+        y: tapY
+      });
+
+      setTimeout(() => loadNextRemoteFrame(true), 160);
+    } else {
+      // Drag / Swipe gesture
+      const x1 = Math.round((dragStartX - rect.left) * scaleX);
+      const y1 = Math.round((dragStartY - rect.top) * scaleY);
+      const x2 = Math.round((e.clientX - rect.left) * scaleX);
+      const y2 = Math.round((e.clientY - rect.top) * scaleY);
+
+      await api('/api/remote/input/swipe', {
+        serial: State.activeSerial,
+        x1, y1, x2, y2,
+        duration_ms: duration
+      });
+
+      setTimeout(() => loadNextRemoteFrame(true), 250);
+    }
+  });
+
+  // Mouse Wheel & Trackpad Scrolling
+  let wheelThrottleTimer = null;
+  let accumDeltaY = 0;
+  let accumDeltaX = 0;
+
+  viewport.addEventListener('wheel', (e) => {
+    e.preventDefault(); // Prevent webpage itself from scrolling
+    accumDeltaY += e.deltaY;
+    accumDeltaX += e.deltaX;
+
+    if (wheelThrottleTimer) return;
+
+    wheelThrottleTimer = setTimeout(async () => {
+      const dy = accumDeltaY;
+      const dx = accumDeltaX;
+      accumDeltaY = 0;
+      accumDeltaX = 0;
+      wheelThrottleTimer = null;
+
+      if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
+
+      const w = State.remoteDeviceWidth || 720;
+      const h = State.remoteDeviceHeight || 1608;
+      const cx = Math.round(w / 2);
+      const cy = Math.round(h / 2);
+
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        // Vertical Scroll:
+        // dy > 0: Scroll Down -> Swipe UP on touch screen
+        // dy < 0: Scroll Up -> Swipe DOWN on touch screen
+        const swipeDist = Math.min(Math.round(h * 0.45), Math.max(160, Math.round(Math.abs(dy) * 2.4)));
+        const half = Math.round(swipeDist / 2);
+        let y1, y2;
+
+        if (dy > 0) {
+          y1 = Math.min(h - 100, cy + half);
+          y2 = Math.max(100, cy - half);
+        } else {
+          y1 = Math.max(100, cy - half);
+          y2 = Math.min(h - 100, cy + half);
+        }
+
+        await api('/api/remote/input/swipe', {
+          serial: State.activeSerial,
+          x1: cx,
+          y1: y1,
+          x2: cx,
+          y2: y2,
+          duration_ms: 200
+        });
+
+        setTimeout(() => loadNextRemoteFrame(true), 180);
+      } else {
+        // Horizontal Swipe:
+        // dx > 0: Swipe Left; dx < 0: Swipe Right
+        const swipeDist = Math.min(Math.round(w * 0.5), Math.max(140, Math.round(Math.abs(dx) * 2.2)));
+        const half = Math.round(swipeDist / 2);
+        let x1, x2;
+
+        if (dx > 0) {
+          x1 = Math.min(w - 50, cx + half);
+          x2 = Math.max(50, cx - half);
+        } else {
+          x1 = Math.max(50, cx - half);
+          x2 = Math.min(w - 50, cx + half);
+        }
+
+        await api('/api/remote/input/swipe', {
+          serial: State.activeSerial,
+          x1: x1,
+          y1: cy,
+          x2: x2,
+          y2: cy,
+          duration_ms: 200
+        });
+
+        setTimeout(() => loadNextRemoteFrame(true), 180);
+      }
+    }, 140);
+  }, { passive: false });
+
+  // Keyboard navigation when on Remote Page
+  window.addEventListener('keydown', (e) => {
+    if (State.activePage !== 'page-remote') return;
+    const active = document.activeElement;
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) {
+      return;
+    }
+
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      remoteScroll('up');
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      remoteScroll('down');
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      remoteScroll('left');
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      remoteScroll('right');
+    } else if (e.key === 'PageUp') {
+      e.preventDefault();
+      remoteScroll('top');
+    } else if (e.key === 'PageDown') {
+      e.preventDefault();
+      remoteScroll('bottom');
+    }
+  });
+}
+
+async function remoteScroll(direction) {
+  const w = State.remoteDeviceWidth || 720;
+  const h = State.remoteDeviceHeight || 1608;
+  const cx = Math.round(w / 2);
+  const cy = Math.round(h / 2);
+
+  let x1 = cx, y1 = cy, x2 = cx, y2 = cy;
+  let dur = 220;
+
+  if (direction === 'up') {
+    // Scroll UP -> Swipe DOWN
+    y1 = Math.round(h * 0.28);
+    y2 = Math.round(h * 0.76);
+  } else if (direction === 'down') {
+    // Scroll DOWN -> Swipe UP
+    y1 = Math.round(h * 0.76);
+    y2 = Math.round(h * 0.28);
+  } else if (direction === 'left') {
+    // Swipe screen LEFT
+    x1 = Math.round(w * 0.85);
+    x2 = Math.round(w * 0.15);
+    y1 = cy;
+    y2 = cy;
+  } else if (direction === 'right') {
+    // Swipe screen RIGHT
+    x1 = Math.round(w * 0.15);
+    x2 = Math.round(w * 0.85);
+    y1 = cy;
+    y2 = cy;
+  } else if (direction === 'top') {
+    // Fast scroll to top
+    y1 = Math.round(h * 0.15);
+    y2 = Math.round(h * 0.90);
+    dur = 150;
+  } else if (direction === 'bottom') {
+    // Fast scroll to bottom
+    y1 = Math.round(h * 0.90);
+    y2 = Math.round(h * 0.15);
+    dur = 150;
+  }
+
+  showToast('Scroll Gesture', `${direction.toUpperCase()} swipe sent`, 'info');
+  const res = await api('/api/remote/input/swipe', {
+    serial: State.activeSerial,
+    x1, y1, x2, y2,
+    duration_ms: dur
+  });
+
+  if (res.ok) {
+    setTimeout(() => loadNextRemoteFrame(true), 200);
+  } else {
+    showToast('Scroll Failed', res.error, 'error');
+  }
+}
+
+async function openCameraApp(lens = '0') {
+  const isFront = lens === '1' || lens === 'front';
+  showToast('Opening Camera', `Launching ${isFront ? 'Front' : 'Rear'} camera on device…`, 'info');
+  const res = await api('/api/camera/open', {
+    serial: State.activeSerial,
+    lens: isFront ? '1' : '0'
+  });
+  if (res.ok) {
+    showToast('Camera Opened', res.result?.message || 'Camera active', 'success');
+    setTimeout(() => loadNextRemoteFrame(true), 1200);
+  } else {
+    showToast('Failed to Open', res.error, 'error');
+  }
+}
+
+function triggerTouchRipple(x, y) {
+  const ripple = document.getElementById('touchRipple');
+  if (!ripple) return;
+  ripple.style.left = `${x}px`;
+  ripple.style.top = `${y}px`;
+  ripple.classList.remove('active');
+  void ripple.offsetWidth;
+  ripple.classList.add('active');
+  setTimeout(() => ripple.classList.remove('active'), 320);
+}
+
+async function sendRemoteKey(keycode) {
+  showToast('Key Event', `Keycode ${keycode} sent`, 'info');
+  const res = await api('/api/remote/input/keyevent', {
+    serial: State.activeSerial,
+    keycode: keycode
+  });
+  if (res.ok) {
+    setTimeout(() => loadNextRemoteFrame(true), 180);
+  } else {
+    showToast('Failed', res.error, 'error');
+  }
+}
+
+async function sendRemoteTextInput() {
+  const input = document.getElementById('remoteTextInput');
+  if (!input) return;
+  const text = input.value;
+  if (!text) return;
+
+  showToast('Typing Text', text, 'info');
+  const res = await api('/api/remote/input/text', {
+    serial: State.activeSerial,
+    text: text
+  });
+  if (res.ok) {
+    input.value = '';
+    setTimeout(() => loadNextRemoteFrame(true), 250);
+  } else {
+    showToast('Failed', res.error, 'error');
+  }
+}
+
+async function submitManualTap() {
+  const x = parseInt(val('manualTapX') || '540');
+  const y = parseInt(val('manualTapY') || '1200');
+  showToast('Manual Tap', `(${x}, ${y})`, 'info');
+  const res = await api('/api/remote/input/tap', {
+    serial: State.activeSerial,
+    x: x,
+    y: y
+  });
+  if (res.ok) {
+    setTimeout(() => loadNextRemoteFrame(true), 180);
+  }
+}
+
+async function flipCameraLensAction() {
+  showToast('Camera Lens', 'Switching front / rear camera lens…', 'info');
+  const res = await api('/api/camera/flip-lens', {
+    serial: State.activeSerial,
+    lens: 'toggle'
+  });
+  if (res.ok) {
+    showToast('Lens Switched', res.result?.message || 'Camera flipped', 'success');
+    setTimeout(() => loadNextRemoteFrame(true), 600);
+  } else {
+    showToast('Flip Failed', res.error, 'error');
+  }
+}
+
+

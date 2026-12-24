@@ -18,6 +18,9 @@ from .services.logcat import LogcatService
 from .services.diagnostics import DiagnosticsService
 from .services.automation import AutomationService
 from .services.export_manager import ExportManagerService
+from .services.terminal_service import TerminalService
+from .services.camera_service import CameraService
+from .services.remote_control_service import RemoteControlService
 
 from .routes.dashboard import dashboard_bp
 from .routes.devices import devices_bp
@@ -28,6 +31,10 @@ from .routes.captures import captures_bp
 from .routes.console import console_bp
 from .routes.automation import automation_bp
 from .routes.settings import settings_bp
+from .routes.terminal import terminal_bp
+from .routes.camera import camera_bp
+from .routes.remote_control import remote_bp
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 CONFIG_PATH = BASE_DIR / "config.json"
@@ -86,6 +93,9 @@ def create_app(test_config: Optional[Dict[str, Any]] = None) -> Flask:
     diag_svc = DiagnosticsService(adb_mgr)
     automation_svc = AutomationService(adb_mgr)
     export_svc = ExportManagerService(download_dir)
+    terminal_svc = TerminalService(adb_mgr)
+    camera_svc = CameraService(adb_mgr, capture_dir)
+    remote_ctrl_svc = RemoteControlService(adb_mgr)
 
     # Register extensions on Flask app
     app.extensions["adb_manager"] = adb_mgr
@@ -99,6 +109,9 @@ def create_app(test_config: Optional[Dict[str, Any]] = None) -> Flask:
     app.extensions["diagnostics_service"] = diag_svc
     app.extensions["automation_service"] = automation_svc
     app.extensions["export_manager_service"] = export_svc
+    app.extensions["terminal_service"] = terminal_svc
+    app.extensions["camera_service"] = camera_svc
+    app.extensions["remote_control_service"] = remote_ctrl_svc
 
     # Register blueprints
     app.register_blueprint(dashboard_bp)
@@ -110,6 +123,9 @@ def create_app(test_config: Optional[Dict[str, Any]] = None) -> Flask:
     app.register_blueprint(console_bp)
     app.register_blueprint(automation_bp)
     app.register_blueprint(settings_bp)
+    app.register_blueprint(terminal_bp)
+    app.register_blueprint(camera_bp)
+    app.register_blueprint(remote_bp)
 
     return app
 
