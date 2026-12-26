@@ -197,6 +197,46 @@ class ADBManager:
         c = valid_pairing_code(code)
         return self.run(["pair", f"{h}:{p}"], timeout=30, input_text=c + "\n")
 
+    def pair_qr(self, host: str, port: Any, password: str) -> str:
+        h = valid_host(host)
+        p = valid_port(port)
+        pw = str(password or "").strip()
+        if not pw or not re.fullmatch(r"[\x21-\x7e]{1,64}", pw):
+            raise ValueError("Invalid QR pairing password.")
+        return self.run(["pair", f"{h}:{p}"], timeout=30, input_text=pw + "\n")
+
+    def mdns_services(self) -> List[Dict[str, Any]]:
+        code, stdout, _ = self.run_raw(["mdns", "services"], timeout=5)
+        if code != 0 or not stdout:
+            return []
+        services: List[Dict[str, Any]] = []
+        for raw_line in stdout.splitlines():
+            line = raw_line.strip()
+            if not line or line.lower().startswith("list of discovered"):
+                continue
+            parts = line.split()
+            if len(parts) < 3:
+                continue
+            name, svc_type, endpoint = parts[0], parts[1], parts[2]
+            if endpoint.startswith("["):
+                m = re.fullmatch(r"\[([^\]]+)\]:(\d+)", endpoint)
+                if not m:
+                    continue
+                host, port_str = m.group(1), m.group(2)
+            elif ":" in endpoint:
+                host, port_str = endpoint.rsplit(":", 1)
+                if not port_str.isdigit():
+                    continue
+            else:
+                continue
+            services.append({
+                "name": name,
+                "type": svc_type,
+                "host": host,
+                "port": int(port_str),
+            })
+        return services
+
     def connect(self, host: str, port: Any) -> str:
         h = valid_host(host)
         p = valid_port(port)

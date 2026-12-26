@@ -21,6 +21,30 @@ def pair():
     status_code = 200 if res["ok"] else 400
     return jsonify(res), status_code
 
+@devices_bp.post("/api/pair/qr/start")
+def pair_qr_start():
+    qr_svc = current_app.extensions["qr_pairing_service"]
+    try:
+        session = qr_svc.start_session()
+        return jsonify(ok=True, session=session), 200
+    except Exception as exc:
+        return jsonify(ok=False, error=str(exc)), 500
+
+@devices_bp.get("/api/pair/qr/status")
+def pair_qr_status():
+    qr_svc = current_app.extensions["qr_pairing_service"]
+    session_id = (request.args.get("session_id") or "").strip() or None
+    session = qr_svc.get_status(session_id=session_id)
+    return jsonify(ok=True, session=session), 200
+
+@devices_bp.post("/api/pair/qr/cancel")
+def pair_qr_cancel():
+    qr_svc = current_app.extensions["qr_pairing_service"]
+    data = request.get_json(force=True, silent=True) or {}
+    session_id = (data.get("session_id") or "").strip() or None
+    session = qr_svc.cancel_session(session_id=session_id)
+    return jsonify(ok=True, session=session), 200
+
 @devices_bp.post("/api/connect")
 def connect():
     adb = current_app.extensions["adb_manager"]

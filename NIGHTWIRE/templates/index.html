@@ -327,39 +327,92 @@
               <span class="badge blue">One-Time Step</span>
             </div>
             <div class="panel-body">
-              <div class="instructions-callout">
-                <strong>How to find pairing info on Android:</strong>
-                <ol>
-                  <li>Open <strong>Settings &gt; Developer options</strong>.</li>
-                  <li>Enable <strong>Wireless debugging</strong>.</li>
-                  <li>Tap <strong>"Pair device with pairing code"</strong>.</li>
-                  <li>Enter the displayed pairing IP, port, and temporary 6-digit code below.</li>
-                </ol>
-              </div>
-
-              <div class="form-group">
-                <label class="input-label">Pairing Host / IP Address:</label>
-                <input type="text" id="pairHost" class="form-input" placeholder="e.g. 192.168.1.50">
-              </div>
-
-              <div class="form-row">
-                <div class="form-group flex-1">
-                  <label class="input-label">Pairing Port:</label>
-                  <input type="number" id="pairPort" class="form-input" min="1" max="65535" placeholder="e.g. 37123">
-                </div>
-                <div class="form-group flex-1">
-                  <label class="input-label">6-Digit Pairing Code:</label>
-                  <input type="password" id="pairCode" class="form-input" maxlength="6" inputmode="numeric" placeholder="••••••">
-                </div>
-              </div>
-
-              <div class="button-row">
-                <button class="btn btn-primary" onclick="submitPairing()">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-                  Pair Device with Android
+              <div class="pair-mode-tabs" role="tablist" aria-label="Pairing method">
+                <button type="button" id="pairTabCode" class="pair-mode-tab active" onclick="switchPairMode('code')" role="tab" aria-selected="true">
+                  Pair with Code
+                </button>
+                <button type="button" id="pairTabQr" class="pair-mode-tab" onclick="switchPairMode('qr')" role="tab" aria-selected="false">
+                  Pair with QR Code
                 </button>
               </div>
-              <div class="input-hint">Pairing codes are temporary and cleared immediately after execution. Never saved or logged.</div>
+
+              <!-- Mode A: Pair with 6-digit Code -->
+              <div id="pairModeCode">
+                <div class="instructions-callout">
+                  <strong>How to find pairing info on Android:</strong>
+                  <ol>
+                    <li>Open <strong>Settings &gt; Developer options</strong>.</li>
+                    <li>Enable <strong>Wireless debugging</strong>.</li>
+                    <li>Tap <strong>"Pair device with pairing code"</strong>.</li>
+                    <li>Enter the displayed pairing IP, port, and temporary 6-digit code below.</li>
+                  </ol>
+                </div>
+
+                <div class="form-group">
+                  <label class="input-label">Pairing Host / IP Address:</label>
+                  <input type="text" id="pairHost" class="form-input" placeholder="e.g. 192.168.1.50">
+                </div>
+
+                <div class="form-row">
+                  <div class="form-group flex-1">
+                    <label class="input-label">Pairing Port:</label>
+                    <input type="number" id="pairPort" class="form-input" min="1" max="65535" placeholder="e.g. 37123">
+                  </div>
+                  <div class="form-group flex-1">
+                    <label class="input-label">6-Digit Pairing Code:</label>
+                    <input type="password" id="pairCode" class="form-input" maxlength="6" inputmode="numeric" placeholder="••••••">
+                  </div>
+                </div>
+
+                <div class="button-row">
+                  <button class="btn btn-primary" onclick="submitPairing()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+                    Pair Device with Android
+                  </button>
+                </div>
+                <div class="input-hint">Pairing codes are temporary and cleared immediately after execution. Never saved or logged.</div>
+              </div>
+
+              <!-- Mode B: Pair with QR Code -->
+              <div id="pairModeQr" class="hidden">
+                <div class="instructions-callout">
+                  <strong>How to pair using QR code on Android:</strong>
+                  <ol>
+                    <li>Open <strong>Settings &gt; Developer options</strong>.</li>
+                    <li>Enable <strong>Wireless debugging</strong>.</li>
+                    <li>Tap <strong>"Pair device with QR code"</strong>.</li>
+                    <li>Scan the QR code below with your phone.</li>
+                  </ol>
+                </div>
+
+                <div class="qr-pair-stage">
+                  <div class="qr-pair-box" id="qrPairBox">
+                    <div id="qrPairPlaceholder" class="qr-pair-placeholder">
+                      Click <strong>Generate QR Code</strong> to start pairing.
+                    </div>
+                    <img id="qrPairImage" class="qr-pair-img hidden" alt="Android Wireless Debugging Pairing QR Code">
+                  </div>
+
+                  <div class="qr-pair-meta">
+                    <div class="qr-pair-status-row">
+                      <span id="qrPairStateBadge" class="badge">Idle</span>
+                      <span id="qrPairCountdown" class="qr-pair-timer hidden"></span>
+                    </div>
+                    <p id="qrPairStatusText" class="qr-pair-status-text">Ready to generate a temporary wireless debugging QR code.</p>
+                  </div>
+                </div>
+
+                <div class="button-row">
+                  <button type="button" id="qrPairStartBtn" class="btn btn-primary" onclick="startQrPairing()">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><rect x="14" y="14" width="3" height="3"></rect><path d="M21 14v7h-7"></path></svg>
+                    Generate QR Code
+                  </button>
+                  <button type="button" id="qrPairCancelBtn" class="btn btn-secondary hidden" onclick="cancelQrPairing()">
+                    Cancel
+                  </button>
+                </div>
+                <div class="input-hint">Phone and computer must be on the same Wi-Fi network. Auto-pairs and connects via ADB mDNS when scanned.</div>
+              </div>
             </div>
           </div>
 
@@ -829,7 +882,10 @@
             <h2>Camera &amp; CCTV Sentinel Lab</h2>
             <div class="muted small-text">Remote Android camera shutter, automated CCTV surveillance sentinel, device flashlight, audio alerts, and hardware controls.</div>
           </div>
-          <div class="page-actions">
+          <div class="page-actions" style="display: flex; gap: 8px; align-items: center;">
+            <button type="button" class="btn btn-primary" id="cctvPowerOnBtn" onclick="toggleCctvCameraOn()">
+              <span id="cctvPowerOnBtnText">On</span>
+            </button>
             <button class="btn btn-secondary" onclick="navigateTo('page-capture')">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path></svg>
               View Captures Gallery
@@ -846,7 +902,7 @@
                   <span class="rec-dot live-blink"></span>
                   <span>CCTV CAMERA MONITOR</span>
                   <span class="badge blue" id="cctvCamIdBadge">CAMERA 0 (BACK)</span>
-                  <span class="badge green" id="cctvSentinelStatus">STANDBY</span>
+                  <span class="badge" id="cctvSentinelStatus">OFF</span>
                 </div>
                 <div class="cctv-hud-telemetry" id="cctvTelemetryBadge">
                   <span>⚡ Telemetry: Ready</span>
@@ -876,8 +932,8 @@
 
                 <div id="cctvPlaceholder" class="cctv-placeholder">
                   <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
-                  <div class="cctv-placeholder-title">Camera Feed Standby</div>
-                  <div class="muted small-text">Click "Snap Camera Photo" or start the "Automated CCTV Sentinel" to capture surveillance photos.</div>
+                  <div class="cctv-placeholder-title">CCTV Camera Off</div>
+                  <div class="muted small-text">Click <strong>"On"</strong> above to open the camera on your phone. It will not open automatically.</div>
                 </div>
               </div>
 

@@ -26,6 +26,7 @@ const State = {
   terminalHistoryIndex: -1,
   terminalCwd: '/sdcard',
   terminalActiveUser: 'shell',
+  cctvCameraOn: false,
   cctvSentinelTimer: null,
   torchActive: false,
   cctvPowerModeActive: false,
@@ -479,6 +480,148 @@ async function pollEventBus() {
 }
 
 // ================= PAGE 2: WIRELESS LINK =================
+const QrPairState = {
+  sessionId: null,
+  pollTimer: null,
+  lastState: 'idle'
+};
+
+function switchPairMode(mode) {
+  const codePanel = document.getElementById('pairModeCode');
+  const qrPanel = document.getElementById('pairModeQr');
+  const tabCode = document.getElementById('pairTabCode');
+  const tabQr = document.getElementById('pairTabQr');
+  if (!codePanel || !qrPanel) return;
+
+  const isQr = mode === 'qr';
+  codePanel.classList.toggle('hidden', isQr);
+  qrPanel.classList.toggle('hidden', !isQr);
+  tabCode.classList.toggle('active', !isQr);
+  tabQr.classList.toggle('active', isQr);
+  tabCode.setAttribute('aria-selected', String(!isQr));
+  tabQr.setAttribute('aria-selected', String(isQr));
+
+  if (!isQr && QrPairState.sessionId && (QrPairState.lastState === 'waiting' || QrPairState.lastState === 'pairing')) {
+    cancelQrPairing();
+  }
+}
+
+function stopQrPolling() {
+  if (QrPairState.pollTimer) {
+    clearInterval(QrPairState.pollTimer);
+    QrPairState.pollTimer = null;
+  }
+}
+
+function renderQrPairSession(session) {
+  if (!session) return;
+  const box = document.getElementById('qrPairBox');
+  const img = document.getElementById('qrPairImage');
+  const placeholder = document.getElementById('qrPairPlaceholder');
+  const badge = document.getElementById('qrPairStateBadge');
+  const timer = document.getElementById('qrPairCountdown');
+  const text = document.getElementById('qrPairStatusText');
+  const startBtn = document.getElementById('qrPairStartBtn');
+  const cancelBtn = document.getElementById('qrPairCancelBtn');
+
+  const state = session.state || 'idle';
+  QrPairState.lastState = state;
+
+  if (session.svg_data_uri && state !== 'idle') {
+    img.src = session.svg_data_uri;
+    img.classList.remove('hidden');
+    placeholder.classList.add('hidden');
+    box.classList.add('has-qr');
+  } else {
+    img.classList.add('hidden');
+    img.removeAttribute('src');
+    placeholder.classList.remove('hidden');
+    box.classList.remove('has-qr');
+  }
+
+  const badgeMap = {
+    idle: { label: 'Idle', cls: 'badge' },
+    waiting: { label: 'Waiting for Scan', cls: 'badge blue' },
+    pairing: { label: 'Pairing…', cls: 'badge blue' },
+    paired: { label: 'Paired', cls: 'badge green' },
+    connected: { label: 'Paired & Connected', cls: 'badge green' },
+    failed: { label: 'Failed', cls: 'badge red' },
+    expired: { label: 'Expired', cls: 'badge' },
+    cancelled: { label: 'Cancelled', cls: 'badge' }
+  };
+  const info = badgeMap[state] || badgeMap.idle;
+  badge.className = info.cls;
+  badge.textContent = info.label;
+
+  if (state === 'waiting' && typeof session.expires_in === 'number' && session.expires_in > 0) {
+    timer.textContent = `${session.expires_in}s left`;
+    timer.classList.remove('hidden');
+  } else {
+    timer.classList.add('hidden');
+    timer.textContent = '';
+  }
+
+  text.textContent = session.error ? `${session.message || 'Pairing failed.'} (${session.error})` : (session.message || '');
+
+  const isActive = state === 'waiting' || state === 'pairing';
+  cancelBtn.classList.toggle('hidden', !isActive);
+  startBtn.textContent = isActive ? 'Refresh QR Code' : 'Generate QR Code';
+}
+
+async function startQrPairing() {
+  stopQrPolling();
+  showToast('Generating QR…', 'Starting wireless debugging QR pairing session…', 'info');
+  const res = await api('/api/pair/qr/start', {});
+  if (!res.ok || !res.session) {
+    showToast('QR Pairing Error', res.error || 'Failed to generate QR code.', 'error');
+    return;
+  }
+  QrPairState.sessionId = res.session.session_id;
+  renderQrPairSession(res.session);
+
+  QrPairState.pollTimer = setInterval(pollQrPairingStatus, 1200);
+}
+
+async function pollQrPairingStatus() {
+  if (!QrPairState.sessionId) {
+    stopQrPolling();
+    return;
+  }
+  const prevState = QrPairState.lastState;
+  const res = await api(`/api/pair/qr/status?session_id=${encodeURIComponent(QrPairState.sessionId)}`, {}, 'GET');
+  if (!res.ok || !res.session) return;
+
+  const s = res.session;
+  renderQrPairSession(s);
+
+  if (s.state === 'connected' && prevState !== 'connected') {
+    stopQrPolling();
+    setConsoleOutput('QR Wireless Pair', s.output || s.message, '', res, 'SUCCEEDED', 0);
+    showToast('Paired & Connected', s.message, 'success');
+    refreshFullStatus();
+  } else if (s.state === 'paired' && prevState !== 'paired') {
+    setConsoleOutput('QR Wireless Pair', s.output || s.message, '', res, 'SUCCEEDED', 0);
+    showToast('Device Paired', s.message, 'success');
+    refreshFullStatus();
+  } else if (s.state === 'failed' || s.state === 'expired' || s.state === 'cancelled' || s.state === 'idle') {
+    stopQrPolling();
+    if (s.state === 'failed') {
+      setConsoleOutput('QR Wireless Pair', '', s.error || s.message, res, 'FAILED', 0);
+      showToast('QR Pairing Failed', s.error || s.message, 'error');
+    }
+  }
+}
+
+async function cancelQrPairing() {
+  stopQrPolling();
+  const sid = QrPairState.sessionId;
+  QrPairState.sessionId = null;
+  const res = await api('/api/pair/qr/cancel', sid ? { session_id: sid } : {});
+  if (res.ok && res.session) {
+    renderQrPairSession(res.session);
+  }
+}
+
 async function submitPairing() {
   const host = val('pairHost');
   const port = val('pairPort');
@@ -1613,8 +1756,86 @@ function exportTerminalSession() {
 // ================= CAMERA & CCTV SENTINEL STUDIO =================
 function initCctvPage() {
   updateCctvHudClock();
-  updateCctvLensSelection();
+  updateCctvLensLabels();
+  syncCctvPowerUi();
   syncCctvTelemetry();
+}
+
+function updateCctvLensLabels() {
+  const select = document.getElementById('cctvCameraId');
+  const badge = document.getElementById('cctvCamIdBadge');
+  const hudTag = document.getElementById('cctvHudCamTag');
+  if (!select) return;
+
+  const isFront = select.value === '1';
+  if (badge) badge.textContent = isFront ? 'CAMERA 1 (FRONT)' : 'CAMERA 0 (BACK)';
+  if (hudTag) hudTag.textContent = isFront ? 'CAM 02 · FRONT' : 'CAM 01 · REAR';
+}
+
+function syncCctvPowerUi() {
+  const btn = document.getElementById('cctvPowerOnBtn');
+  const btnText = document.getElementById('cctvPowerOnBtnText');
+  const statusBadge = document.getElementById('cctvSentinelStatus');
+  const placeholder = document.getElementById('cctvPlaceholder');
+
+  const isOn = !!State.cctvCameraOn;
+  if (btn) {
+    btn.className = isOn ? 'btn btn-danger' : 'btn btn-primary';
+  }
+  if (btnText) {
+    btnText.textContent = isOn ? 'Off' : 'On';
+  }
+  if (statusBadge && !State.cctvSentinelTimer) {
+    statusBadge.textContent = isOn ? 'STANDBY' : 'OFF';
+    statusBadge.className = isOn ? 'badge green' : 'badge';
+  }
+  if (placeholder) {
+    const title = placeholder.querySelector('.cctv-placeholder-title');
+    const desc = placeholder.querySelector('.muted.small-text');
+    if (title) title.textContent = isOn ? 'Camera Feed Standby' : 'CCTV Camera Off';
+    if (desc) {
+      desc.innerHTML = isOn
+        ? 'Click "Snap Camera Photo" or start the "Automated CCTV Sentinel" to capture surveillance photos.'
+        : 'Click <strong>"On"</strong> above to open the camera on your phone. It will not open automatically.';
+    }
+  }
+}
+
+async function toggleCctvCameraOn() {
+  if (State.cctvCameraOn) {
+    if (State.cctvSentinelTimer) {
+      clearInterval(State.cctvSentinelTimer);
+      State.cctvSentinelTimer = null;
+      const startBtn = document.getElementById('startSentinelBtn');
+      const startBtnText = document.getElementById('startSentinelBtnText');
+      if (startBtn) startBtn.className = 'btn btn-primary btn-lg';
+      if (startBtnText) startBtnText.textContent = 'Start CCTV Sentinel';
+    }
+    State.cctvCameraOn = false;
+    syncCctvPowerUi();
+    showToast('CCTV Off', 'CCTV camera mode turned off.', 'info');
+    return;
+  }
+
+  const select = document.getElementById('cctvCameraId');
+  const isFront = select && select.value === '1';
+  const lens = isFront ? 'front' : 'rear';
+  updateCctvLensLabels();
+
+  showToast('Turning On CCTV…', `Opening ${isFront ? 'Front' : 'Rear'} camera on device…`, 'info');
+  const res = await api('/api/camera/open', {
+    serial: State.activeSerial,
+    lens
+  });
+  if (res.ok) {
+    State.cctvCameraOn = true;
+    syncCctvPowerUi();
+    setConsoleOutput('CCTV On', res.result?.message || `Opened ${lens} camera`, '', res, 'SUCCEEDED', res.duration_ms);
+    showToast('CCTV On', res.result?.message || 'Camera active', 'success');
+  } else {
+    setConsoleOutput('CCTV On', '', res.error, res, 'FAILED', res.duration_ms);
+    showToast('CCTV Failed', res.error || 'Could not open camera on device.', 'error');
+  }
 }
 
 function updateCctvHudClock() {
@@ -1626,17 +1847,17 @@ function updateCctvHudClock() {
 
 async function updateCctvLensSelection() {
   const select = document.getElementById('cctvCameraId');
-  const badge = document.getElementById('cctvCamIdBadge');
-  const hudTag = document.getElementById('cctvHudCamTag');
   if (!select) return;
 
-  const val = select.value;
-  const isFront = val === '1';
+  const isFront = select.value === '1';
   const name = isFront ? 'CAMERA 1 (FRONT)' : 'CAMERA 0 (BACK)';
-  const hudName = isFront ? 'CAM 02 · FRONT' : 'CAM 01 · REAR';
+  updateCctvLensLabels();
 
-  if (badge) badge.textContent = name;
-  if (hudTag) hudTag.textContent = hudName;
+  // Do not auto-open the camera if CCTV has not been turned on
+  if (!State.cctvCameraOn) {
+    showToast('Lens Selected', `${name} selected. Click "On" to open the camera.`, 'info');
+    return;
+  }
 
   showToast('Switching Lens', `Aligning camera lens to ${isFront ? 'Front' : 'Rear'}…`, 'info');
   const res = await api('/api/camera/flip-lens', {
