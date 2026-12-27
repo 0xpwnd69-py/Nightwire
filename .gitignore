@@ -6,3 +6,4 @@ downloads/
 data/
 logs/
 .pytest_cache/
+config.json

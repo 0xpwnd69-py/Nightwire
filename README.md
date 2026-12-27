@@ -1,24 +1,40 @@
-# NIGHTWIRE OMEGA — Professional Android Device Workstation
+# NIGHTWIRE OMEGA
 
-NIGHTWIRE OMEGA is a professional-grade, desktop control center for managing your own authorized Android devices over Wireless Android Debug Bridge (ADB).
+**A local web workstation for managing your own Android devices over wireless ADB.**
 
-Built with Python, Flask, and a dark technical workstation interface, it operates strictly over authenticated ADB protocols without requiring root privileges, permanent USB cables, or custom agent APKs.
+[![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
+[![Flask](https://img.shields.io/badge/Flask-3.1-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com)
+[![Android ADB](https://img.shields.io/badge/Android-ADB-3DDC84?logo=android&logoColor=white)](https://developer.android.com/tools/adb)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+NIGHTWIRE OMEGA is a desktop control center for managing your own authorized Android devices over Wireless Android Debug Bridge (ADB). Built with Python, Flask, and a dark technical workstation interface, it operates strictly over authenticated ADB protocols — no root, no permanent USB cables, no custom agent APKs.
 
 ---
 
-## ⚡ Quick Launch
+## 🚀 Setup
 
-### Windows 11 / 10
+### Prerequisites
 
-```powershell
-cd C:\NIGHTWIRE
-& ".\.venv\Scripts\python.exe" -m NIGHTWIRE
-```
+- **Python 3.10+** (with `py` or `python` on PATH)
+- **Android platform-tools** (`adb`) — download from [developer.android.com](https://developer.android.com/tools/releases/platform-tools)
+- An Android device (Android 11+) with **Wireless debugging** enabled
 
-Or double-click `run.bat`.
+### Install & Run (Windows)
 
-The workstation interface will be immediately available at:
-👉 **`http://127.0.0.1:8765`**
+1. Clone the repository and enter the folder:
+   ```powershell
+   git clone https://github.com/0xpwnd69-py/Nightwire
+   cd Nightwire
+   ```
+2. Run `setup.bat` — it creates `.venv`, installs the dependencies, and copies `config.example.json` to `config.json` (which is git-ignored).
+3. If `adb` is not on your PATH, set `adb_path` in `config.json` to your `adb.exe`.
+4. Start the app with `run.bat` (or `.\.venv\Scripts\python.exe -m NIGHTWIRE`) and open **http://127.0.0.1:8765**.
+
+### Pair your device
+
+1. On the phone, open **Settings → Developer options → Wireless debugging → Pair device with pairing code**.
+2. In NIGHTWIRE's **Wireless ADB Link Center**, enter the pairing IP/port and the 6-digit code.
+3. Connect to the debugging port — the device then appears in the target selector.
 
 ---
 
@@ -77,24 +93,24 @@ The workstation interface will be immediately available at:
   - 📱 Remote screen wake and sleep commands.
   - 🌐 Live IP Webcam / RTSP stream embed viewer.
 
-### 7. Screen Capture & Media Studio
+### 8. Screen Capture & Media Studio
 - Instant high-resolution screenshots pulled directly to the local captures repository.
 - Non-blocking screen recordings for 1–180 seconds with background execution.
 - Captures gallery with live previews, download links, and deletion tools.
 
-### 8. Diagnostics & Logcat Stream
+### 9. Diagnostics & Logcat Stream
 - Automated system health check verifying ADB availability, daemon state, device authorization, and round-trip latency.
 - Color-coded Logcat reader with priority level filtering (Verbose, Debug, Info, Warning, Error, Fatal), tag search, and buffer clearing.
 - Private LAN IPv4 TCP probe tool.
 
-### 9. Interactive Linux Terminal (Termux Environment)
+### 10. Interactive Linux Terminal (Termux Environment)
 - **Full Shell Interactivity:** Execute Linux shell commands over ADB (`ls`, `ps`, `df`, `cat`, `uname`, `grep`, `awk`, pipelines `|`, redirects `>`).
 - **Working Directory (CWD) Tracking:** Directory navigation via `cd` is tracked across subsequent commands.
 - **Command History:** Cycle through command history with `↑` and `↓` arrow keys just like Termux / bash.
 - **Quick Command Deck:** One-click shortcuts for common diagnostic and Linux utility commands.
 - **Log Export & Clean Buffer:** Clear screen (`Ctrl+L`) and export full session logs.
 
-### 10. Automation & Command Presets
+### 11. Automation & Command Presets
 - Reusable multi-step diagnostic workflows executed in the background without freezing the interface.
 - Allowlist of diagnostic command presets (Battery Dump, Memory, Uptime, Screen Resolution, Density, Wi-Fi Status, Installed Packages).
 - Export capabilities for Action History, Installed Package lists, and Diagnostic reports (CSV, JSON, TXT).
@@ -110,11 +126,16 @@ The workstation interface will be immediately available at:
 
 ---
 
-## 🧪 Testing & Verification
+## 🧪 Testing
 
-Run the comprehensive test suite (32 automated unit and integration tests):
+Run the test suite (`unittest`, 63 tests):
 
 ```powershell
-cd C:\NIGHTWIRE
-& ".\.venv\Scripts\python.exe" -m unittest discover tests
+.\.venv\Scripts\python.exe -m unittest discover tests
 ```
+
+---
+
+## 📄 License
+
+MIT © [0xPwnd](https://github.com/0xpwnd69-py) — see [LICENSE](LICENSE).
