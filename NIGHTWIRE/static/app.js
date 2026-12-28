@@ -1252,8 +1252,9 @@ async function readLogcatStream() {
 
 async function clearLogcatBuffer() {
   const serial = State.activeSerial;
+  const read = logcatRead;
   const res = await api('/api/logcat/clear', { serial });
-  if (res.ok && serial === State.activeSerial) {
+  if (res.ok && serial === State.activeSerial && read === logcatRead) {
     logcatRead++;
     logcatCapture = null;
     showToast('Buffer Cleared', 'Logcat ring-buffer emptied.', 'info');
