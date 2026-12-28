@@ -16,6 +16,49 @@ class ApiIntegrationTests(unittest.TestCase):
         self.assertIn(b"NIGHTWIRE", res.data)
         self.assertIn(b"OMEGA", res.data)
 
+    def test_host_must_be_loopback(self):
+        for host in ("localhost", "127.0.0.1"):
+            with self.subTest(host=host):
+                res = self.client.get("/api/events", base_url=f"http://{host}:8765")
+                self.assertEqual(res.status_code, 200)
+
+        res = self.client.get("/", base_url="http://unexpected.invalid:8765")
+        self.assertEqual(res.status_code, 400)
+
+    def test_mutation_accepts_same_origin_and_local_clients(self):
+        base_url = "http://127.0.0.1:8765"
+        for headers in ({}, {"Origin": base_url, "Sec-Fetch-Site": "same-origin"}):
+            with self.subTest(headers=headers):
+                res = self.client.post(
+                    "/api/reboot", base_url=base_url, headers=headers, json={"confirm": False},
+                )
+                self.assertEqual(res.status_code, 400)
+                self.assertIn("confirmation", res.get_json()["error"].lower())
+
+    def test_browser_requests_require_matching_origin(self):
+        for headers in (
+            {"Origin": "null"},
+            {"Origin": "http://127.0.0.1:8766"},
+            {"Origin": "http://unexpected.invalid"},
+            {"Sec-Fetch-Site": "same-site"},
+            {"Sec-Fetch-Site": "cross-site"},
+        ):
+            with self.subTest(headers=headers):
+                res = self.client.post(
+                    "/api/reboot", base_url="http://127.0.0.1:8765", headers=headers,
+                    json={"confirm": False},
+                )
+                self.assertEqual(res.status_code, 403)
+
+    def test_top_level_links_work_but_other_cross_origin_reads_are_blocked(self):
+        headers = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"}
+        landing = self.client.get("/", headers=headers)
+        self.assertEqual(landing.status_code, 200)
+        self.assertEqual(landing.headers["X-Frame-Options"], "DENY")
+        self.assertEqual(landing.headers["Content-Security-Policy"], "frame-ancestors 'none'")
+        self.assertIn("Sec-Fetch-Site", landing.vary)
+        self.assertEqual(self.client.get("/api/events", headers=headers).status_code, 403)
+
     def test_status_endpoint(self):
         res = self.client.get("/api/status")
         self.assertEqual(res.status_code, 200)
