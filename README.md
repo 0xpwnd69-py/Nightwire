@@ -102,6 +102,7 @@ NIGHTWIRE OMEGA is a desktop control center for managing your own authorized And
 ### 9. Diagnostics & Logcat Stream
 - Automated system health check verifying ADB availability, daemon state, device authorization, and round-trip latency.
 - Color-coded Logcat reader with priority level filtering (Verbose, Debug, Info, Warning, Error, Fatal), tag search, and buffer clearing.
+- Use **Read Buffer** and **Export .log** to save the timestamped events that match the current filters. Capture a baseline and candidate with the same settings, then open both in [Logwake](https://0xpwnd69-py.github.io/logwake/) to compare them.
 - Private LAN IPv4 TCP probe tool.
 
 ### 10. Interactive Linux Terminal (Termux Environment)
