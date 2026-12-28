@@ -1,12 +1,48 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 from NIGHTWIRE.services.battery import parse_battery_dumpsys
 from NIGHTWIRE.services.storage import parse_df_output
 from NIGHTWIRE.services.export_manager import ExportManagerService
 from NIGHTWIRE.services.logcat import LogcatService
 
 class ServiceTests(unittest.TestCase):
+    def test_logcat_requests_threadtime_and_keeps_complete_matching_events(self):
+        adb = Mock()
+        adb.run.return_value = "\n".join([
+            "--------- beginning of main",
+            "12-28 09:15:08.010  117  118 W Render: frame delayed",
+            "12-28 09:15:08.011  117  118 I Render: frame recovered",
+            "12-28 09:15:08.012  117  118 E Render: frame incomplete",
+            "... [Output truncated at 25000 characters]",
+        ])
+
+        result = LogcatService(adb).read_logcat("DEVICE123", search_query="delayed")
+
+        adb.run.assert_called_once_with(
+            ["-s", "DEVICE123", "logcat", "-d", "-v", "threadtime", "-t", "250"], timeout=25
+        )
+        self.assertTrue(result["truncated"])
+        self.assertEqual(result["entries"], [{
+            "time": "12-28 09:15:08.010",
+            "pid": "117",
+            "tid": "118",
+            "level": "W",
+            "tag": "Render",
+            "message": "frame delayed",
+        }])
+
+    def test_logcat_does_not_include_a_partial_event_at_the_output_cap(self):
+        adb = Mock()
+        adb.run.return_value = (
+            "12-28 09:15:08.010  117  118 W Render: complete\n"
+            "12-28 09:15:08.011  117  118 E Render: cut\n"
+            "... [Output truncated at 25000 characters]"
+        )
+        result = LogcatService(adb).read_logcat("DEVICE123")
+        self.assertEqual([entry["message"] for entry in result["entries"]], ["complete"])
+
     def test_battery_dumpsys_parsing(self):
         sample = """
 Current Battery Service state:

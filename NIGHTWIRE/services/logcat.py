@@ -1,9 +1,10 @@
 import re
 from typing import Any, Dict, List, Optional
-from ..core.adb_manager import ADBManager, ADBError
+from ..core.adb_manager import ADBManager
 from ..validation import valid_serial
 
-LOGCAT_REGEX = re.compile(r"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+)\s+(\d+)\s+(\d+)\s+([VDIWEF])\s+([^:]+):\s+(.*)$")
+LOGCAT_REGEX = re.compile(r"^(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+)\s+(\d+)\s+(\d+)\s+([VDIWEFA])\s+([^:]+): ?(.*)$")
+TRUNCATION_MARKER = re.compile(r"\.\.\. \[Output truncated at \d+ characters\]")
 
 class LogcatService:
     def __init__(self, adb: ADBManager):
@@ -20,7 +21,7 @@ class LogcatService:
         s = valid_serial(serial)
         lim = min(max(int(limit), 20), 2000)
         
-        cmd = ["-s", s, "logcat", "-d", "-v", "time", "-t", str(lim)]
+        cmd = ["-s", s, "logcat", "-d", "-v", "threadtime", "-t", str(lim)]
         
         # Priority filter format: Tag:Priority or *:Priority
         if level_filter and level_filter.upper() in ("V", "D", "I", "W", "E", "F"):
@@ -36,12 +37,16 @@ class LogcatService:
 
         raw_output = self.adb.run(cmd, timeout=25)
         
+        lines = raw_output.splitlines()
+        truncated = bool(lines and TRUNCATION_MARKER.fullmatch(lines[-1]))
+        if truncated:
+            # The output cap may have stopped in the middle of the final event.
+            lines = lines[:-2]
         entries = []
         q = search_query.lower() if search_query else None
 
-        for line in raw_output.splitlines():
-            line = line.strip()
-            if not line or line.startswith("--------- beginning of"):
+        for line in lines:
+            if not line.strip() or line.startswith(("--------- beginning of", "--------- switch to")):
                 continue
 
             if q and q not in line.lower():
@@ -70,6 +75,7 @@ class LogcatService:
         return {
             "entries": entries[-lim:],
             "count": len(entries),
+            "truncated": truncated,
             "raw": raw_output[:30000]
         }
 

@@ -1195,7 +1195,13 @@ async function runTcpProbe() {
 }
 
 // ================= PAGE 8: LOGCAT =================
+let logcatRead = 0;
+let logcatCapture = null;
+
 async function readLogcatStream() {
+  const serial = State.activeSerial;
+  const read = ++logcatRead;
+  logcatCapture = null;
   const limit = parseInt(val('logLimitSelect') || '250');
   const level = val('logLevelSelect');
   const tag = val('logTagInput');
@@ -1203,12 +1209,13 @@ async function readLogcatStream() {
 
   showToast('Streaming Logcat', `Reading ${limit} lines…`, 'info');
   const res = await api('/api/logcat', {
-    serial: State.activeSerial,
+    serial,
     limit,
     level,
     tag,
     query
   });
+  if (read !== logcatRead || serial !== State.activeSerial) return;
 
   if (!res.ok) {
     setConsoleOutput('Read Logcat', '', res.error, res, 'FAILED', res.duration_ms);
@@ -1216,7 +1223,12 @@ async function readLogcatStream() {
   }
 
   const entries = res.result.entries || [];
-  setConsoleOutput('Logcat', `Read ${entries.length} logcat lines`, '', res.result.raw, 'SUCCEEDED', res.duration_ms);
+  const formatted = entries.filter(entry => entry.time).map(entry =>
+    `${entry.time} ${entry.pid} ${entry.tid} ${entry.level} ${entry.tag}: ${entry.message}`
+  );
+  if (formatted.length) logcatCapture = { serial, text: formatted.join('\n') + '\n' };
+  const truncation = res.result.truncated ? 'Capture reached the output limit. The final partial line was dropped.' : '';
+  setConsoleOutput('Logcat', `Read ${entries.length} logcat lines`, truncation, res.result.raw, 'SUCCEEDED', res.duration_ms);
 
   document.getElementById('logcatCountBadge').textContent = `${entries.length} lines`;
   const terminal = document.getElementById('logcatTerminal');
@@ -1239,23 +1251,30 @@ async function readLogcatStream() {
 }
 
 async function clearLogcatBuffer() {
-  const res = await api('/api/logcat/clear', { serial: State.activeSerial });
-  if (res.ok) {
+  const serial = State.activeSerial;
+  const read = logcatRead;
+  const res = await api('/api/logcat/clear', { serial });
+  if (res.ok && serial === State.activeSerial && read === logcatRead) {
+    logcatRead++;
+    logcatCapture = null;
     showToast('Buffer Cleared', 'Logcat ring-buffer emptied.', 'info');
     document.getElementById('logcatTerminal').innerHTML = '<div class="logcat-empty">Buffer cleared. Click Read Buffer to inspect new lines.</div>';
   }
 }
 
-async function exportLogcat() {
-  const text = document.getElementById('logcatTerminal').textContent;
-  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+function exportLogcat() {
+  if (!logcatCapture || logcatCapture.serial !== State.activeSerial) {
+    showToast('No capture to export', 'Read a buffer with timestamped events for the selected device first.', 'info');
+    return;
+  }
+  const blob = new Blob([logcatCapture.text], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `logcat_${Date.now()}.txt`;
+  a.download = `logcat_${Date.now()}.log`;
   a.click();
-  URL.revokeObjectURL(url);
-  showToast('Exported', 'Saved logcat buffer to text file.', 'success');
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('Exported', 'Saved the filtered Logcat capture in threadtime format.', 'success');
 }
 
 // ================= PAGE 9: COMMAND PRESETS =================
