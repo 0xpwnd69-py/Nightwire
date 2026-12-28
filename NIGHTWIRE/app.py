@@ -4,7 +4,7 @@ import socket
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from flask import Flask
+from flask import Flask, Response, abort, request
 
 from .database.database import init_database
 from .core.adb_manager import ADBManager
@@ -75,6 +75,30 @@ def create_app(test_config: Optional[Dict[str, Any]] = None) -> Flask:
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024
     app.config["RAW_CONFIG"] = config
+    app.config["TRUSTED_HOSTS"] = ["127.0.0.1", "localhost"]
+
+    @app.before_request
+    def enforce_browser_origin() -> None:
+        origin = request.headers.get("Origin")
+        if origin is not None and origin != request.host_url.rstrip("/"):
+            abort(403)
+
+        if request.headers.get("Sec-Fetch-Site") in {"same-site", "cross-site"}:
+            # A link may open the landing page, but embedded requests may not use the app.
+            landing_navigation = (
+                request.method in {"GET", "HEAD"}
+                and request.path == "/"
+                and request.headers.get("Sec-Fetch-Mode") == "navigate"
+            )
+            if not landing_navigation:
+                abort(403)
+
+    @app.after_request
+    def protect_browser_response(response: Response) -> Response:
+        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.vary.update(("Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode"))
+        return response
 
     # Setup core managers
     adb_mgr = ADBManager(config)

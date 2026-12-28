@@ -120,16 +120,17 @@ NIGHTWIRE OMEGA is a desktop control center for managing your own authorized And
 
 ## 🔒 Security & Authorization Boundaries
 
-1. **Loopback Binding:** NIGHTWIRE binds strictly to `127.0.0.1` (localhost). It is never exposed to external networks by default.
-2. **Honest State:** Success is only reported when the underlying device operation actually succeeds.
-3. **No Credential Persistence:** Pairing codes are temporary and are never logged, stored in the database, or written to disk.
-4. **Legitimate ADB Control:** NIGHTWIRE does not attempt privilege escalation, root bypassing, or lock-screen circumvention.
+1. **Loopback binding:** NIGHTWIRE listens on `127.0.0.1` and accepts HTTP requests addressed to `127.0.0.1` or `localhost`.
+2. **Browser access:** Open the dashboard at the local URL printed on startup. Browser requests from another origin are blocked, and other pages cannot frame the dashboard. Local command-line clients can still call the API without browser headers.
+3. **Honest State:** Success is only reported when the underlying device operation actually succeeds.
+4. **No Credential Persistence:** Pairing codes are temporary and are never logged, stored in the database, or written to disk.
+5. **Legitimate ADB Control:** NIGHTWIRE does not attempt privilege escalation, root bypassing, or lock-screen circumvention.
 
 ---
 
 ## 🧪 Testing
 
-Run the test suite (`unittest`, 63 tests):
+Run the test suite with `unittest`:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover tests
